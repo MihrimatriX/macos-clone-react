@@ -13,6 +13,20 @@ import {
   TerminalIcon,
   TextEditIcon,
 } from "../ui/AppIcons";
+import {
+  ActivityMonitorIcon,
+  AppStoreIcon,
+  ClockIcon,
+  ContactsIcon,
+  MailIcon,
+  MapsIcon,
+  MessagesIcon,
+  PhotosIcon,
+  RemindersIcon,
+  StickiesIcon,
+  WeatherIcon,
+} from "../ui/MoreIcons";
+import { useSettings } from "./settings";
 import type { Win } from "./windows";
 
 export interface MenuCommand {
@@ -54,6 +68,10 @@ export interface AppDef {
   hidden?: boolean;
   /** The app draws its own 52px toolbar (class "titlebar toolbar") under the traffic lights instead of a title bar. */
   unified?: boolean;
+  /** Not part of the system: it shows up only after it is installed from the App Store. */
+  optional?: boolean;
+  /** App Store listing. */
+  store?: { category: string; tagline: string; description: string; size: string };
 }
 
 export const APPS: AppDef[] = [
@@ -447,6 +465,271 @@ export const APPS: AppDef[] = [
     fileTypes: [],
   },
   {
+    id: "mail",
+    name: "Mail",
+    unified: true,
+    icon: MailIcon,
+    component: lazy(() => import("../apps/mail/Mail")),
+    defaultSize: { w: 980, h: 600 },
+    minSize: { w: 640, h: 360 },
+    singleInstance: true,
+    menus: [
+      {
+        title: "File",
+        items: [{ label: "New Message", command: "compose", shortcut: "⌘N" }],
+      },
+      {
+        title: "Mailbox",
+        items: [
+          { label: "Get All New Mail", command: "fetch", shortcut: "⇧⌘N" },
+          "sep",
+          { label: "Erase Deleted Items", command: "empty-trash" },
+        ],
+      },
+      {
+        title: "Message",
+        items: [
+          { label: "Reply", command: "reply", shortcut: "⌘R" },
+          { label: "Reply All", command: "reply-all", shortcut: "⇧⌘R" },
+          { label: "Forward", command: "forward", shortcut: "⇧⌘F" },
+          "sep",
+          { label: "Mark as Unread", command: "toggle-read", shortcut: "⇧⌘U" },
+          { label: "Flag", command: "flag", shortcut: "⇧⌘L" },
+          { label: "Delete", command: "delete", shortcut: "⌘⌫" },
+        ],
+      },
+    ],
+    fileTypes: [],
+  },
+  {
+    id: "messages",
+    name: "Messages",
+    unified: true,
+    icon: MessagesIcon,
+    component: lazy(() => import("../apps/messages/Messages")),
+    defaultSize: { w: 820, h: 560 },
+    minSize: { w: 560, h: 360 },
+    singleInstance: true,
+    menus: [
+      { title: "File", items: [{ label: "New Message", command: "new", shortcut: "⌘N" }] },
+      {
+        title: "Conversation",
+        items: [
+          { label: "Pin", command: "pin" },
+          { label: "Mark as Read", command: "read" },
+          "sep",
+          { label: "Delete Conversation…", command: "delete" },
+        ],
+      },
+    ],
+    fileTypes: [],
+  },
+  {
+    id: "maps",
+    name: "Maps",
+    unified: true,
+    icon: MapsIcon,
+    component: lazy(() => import("../apps/maps/Maps")),
+    defaultSize: { w: 960, h: 620 },
+    minSize: { w: 520, h: 360 },
+    singleInstance: false,
+    menus: [
+      {
+        title: "View",
+        items: [
+          { label: "Zoom In", command: "zoom-in", shortcut: "⌘=" },
+          { label: "Zoom Out", command: "zoom-out", shortcut: "⌘-" },
+          "sep",
+          { label: "Go to Current Location", command: "locate", shortcut: "⌘L" },
+          { label: "Show Sidebar", command: "sidebar", shortcut: "⌃⌘S" },
+        ],
+      },
+      { title: "Edit", items: [{ label: "Find", command: "find", shortcut: "⌘F" }] },
+    ],
+    fileTypes: [],
+  },
+  {
+    id: "photos",
+    name: "Photos",
+    unified: true,
+    icon: PhotosIcon,
+    component: lazy(() => import("../apps/photos/Photos")),
+    defaultSize: { w: 960, h: 620 },
+    minSize: { w: 560, h: 380 },
+    singleInstance: true,
+    menus: [
+      { title: "File", items: [{ label: "Import…", command: "import", shortcut: "⇧⌘I" }] },
+      {
+        title: "Image",
+        items: [
+          { label: "Favorite", command: "favorite", shortcut: "." },
+          { label: "Rotate Clockwise", command: "rotate", shortcut: "⌘R" },
+          { label: "Edit", command: "edit", shortcut: "↩" },
+          "sep",
+          { label: "Delete Photo", command: "delete", shortcut: "⌘⌫" },
+        ],
+      },
+      {
+        title: "View",
+        items: [
+          { label: "Zoom In", command: "bigger", shortcut: "⌘=" },
+          { label: "Zoom Out", command: "smaller", shortcut: "⌘-" },
+          "sep",
+          { label: "Slideshow", command: "slideshow" },
+        ],
+      },
+    ],
+    fileTypes: [],
+  },
+  {
+    id: "contacts",
+    name: "Contacts",
+    unified: true,
+    icon: ContactsIcon,
+    component: lazy(() => import("../apps/contacts/Contacts")),
+    defaultSize: { w: 720, h: 500 },
+    minSize: { w: 520, h: 340 },
+    singleInstance: true,
+    menus: [
+      { title: "File", items: [{ label: "New Card", command: "new", shortcut: "⌘N" }] },
+      {
+        title: "Card",
+        items: [
+          { label: "Edit Card", command: "edit", shortcut: "⌘L" },
+          "sep",
+          { label: "Delete Card…", command: "delete", shortcut: "⌘⌫" },
+        ],
+      },
+    ],
+    fileTypes: [],
+  },
+  {
+    id: "reminders",
+    name: "Reminders",
+    unified: true,
+    icon: RemindersIcon,
+    component: lazy(() => import("../apps/reminders/Reminders")),
+    defaultSize: { w: 760, h: 520 },
+    minSize: { w: 520, h: 340 },
+    singleInstance: true,
+    menus: [
+      {
+        title: "File",
+        items: [
+          { label: "New Reminder", command: "new", shortcut: "⌘N" },
+          { label: "New List", command: "new-list", shortcut: "⇧⌘N" },
+        ],
+      },
+      {
+        title: "View",
+        items: [{ label: "Show Completed", command: "show-completed", shortcut: "⇧⌘H" }],
+      },
+    ],
+    fileTypes: [],
+  },
+  {
+    id: "appstore",
+    name: "App Store",
+    unified: true,
+    icon: AppStoreIcon,
+    component: lazy(() => import("../apps/appstore/AppStore")),
+    defaultSize: { w: 940, h: 600 },
+    minSize: { w: 640, h: 400 },
+    singleInstance: true,
+    menus: [
+      {
+        title: "Store",
+        items: [
+          { label: "Discover", command: "discover", shortcut: "⌘1" },
+          { label: "Updates", command: "updates", shortcut: "⌘2" },
+        ],
+      },
+    ],
+    fileTypes: [],
+  },
+  {
+    id: "activity",
+    name: "Activity Monitor",
+    unified: true,
+    icon: ActivityMonitorIcon,
+    component: lazy(() => import("../apps/ActivityMonitor")),
+    defaultSize: { w: 760, h: 500 },
+    minSize: { w: 520, h: 320 },
+    singleInstance: true,
+    menus: [
+      {
+        title: "View",
+        items: [
+          { label: "CPU", command: "tab:cpu", shortcut: "⌘1" },
+          { label: "Memory", command: "tab:memory", shortcut: "⌘2" },
+          { label: "Energy", command: "tab:energy", shortcut: "⌘3" },
+          { label: "Network", command: "tab:network", shortcut: "⌘4" },
+          "sep",
+          { label: "Quit Process", command: "kill", shortcut: "⌥⌘Q" },
+        ],
+      },
+    ],
+    fileTypes: [],
+  },
+  {
+    id: "clock",
+    name: "Clock",
+    unified: true,
+    icon: ClockIcon,
+    component: lazy(() => import("../apps/store/Clock")),
+    defaultSize: { w: 640, h: 440 },
+    minSize: { w: 460, h: 340 },
+    singleInstance: true,
+    menus: [],
+    fileTypes: [],
+    optional: true,
+    store: {
+      category: "Utilities",
+      tagline: "World clock, alarms, stopwatch and timers",
+      description:
+        "See the time in cities around the world, set alarms that notify you, time laps with the stopwatch and count down with timers.",
+      size: "2.1 MB",
+    },
+  },
+  {
+    id: "weather",
+    name: "Weather",
+    unified: true,
+    icon: WeatherIcon,
+    component: lazy(() => import("../apps/store/Weather")),
+    defaultSize: { w: 760, h: 520 },
+    minSize: { w: 520, h: 380 },
+    singleInstance: true,
+    menus: [],
+    fileTypes: [],
+    optional: true,
+    store: {
+      category: "Weather",
+      tagline: "Live forecasts for your cities",
+      description:
+        "Current conditions, hourly and ten-day forecasts for the cities you follow, from Open-Meteo, with no account needed.",
+      size: "3.4 MB",
+    },
+  },
+  {
+    id: "stickies",
+    name: "Stickies",
+    icon: StickiesIcon,
+    component: lazy(() => import("../apps/store/Stickies")),
+    defaultSize: { w: 680, h: 460 },
+    minSize: { w: 360, h: 260 },
+    singleInstance: true,
+    menus: [{ title: "File", items: [{ label: "New Note", command: "new", shortcut: "⌘N" }] }],
+    fileTypes: [],
+    optional: true,
+    store: {
+      category: "Productivity",
+      tagline: "Quick notes in bright colours",
+      description: "Jot things down on coloured notes that stay where you left them.",
+      size: "0.9 MB",
+    },
+  },
+  {
     id: "settings",
     name: "System Settings",
     unified: true,
@@ -491,7 +774,10 @@ export function getApp(id: string): AppDef {
   return app;
 }
 
-export const visibleApps = () => APPS.filter((a) => !a.hidden);
+/** Whether an App Store app has been installed. */
+export const isInstalled = (app: AppDef) => !app.optional || useSettings.getState().installed.includes(app.id);
+
+export const visibleApps = () => APPS.filter((a) => !a.hidden && isInstalled(a));
 
 const opens = (app: AppDef, mime: string) =>
   app.fileTypes.some((type) => (type.endsWith("/") ? mime.startsWith(type) : mime === type));

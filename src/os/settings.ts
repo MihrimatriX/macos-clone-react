@@ -92,6 +92,8 @@ interface SettingsData {
   /** Ask for the password when the screen saver ends. */
   requirePassword: boolean;
   keyRepeat: number;
+  /** Apps installed from the App Store. */
+  installed: string[];
 }
 
 interface SettingsState extends SettingsData {
@@ -111,7 +113,7 @@ const defaults: SettingsData = {
   brightness: 1,
   wifi: true,
   bluetooth: true,
-  unpinned: [],
+  unpinned: ["activity", "contacts"],
   loginItems: [],
   minimizeEffect: "genie",
   titleBarDoubleClick: "zoom",
@@ -134,6 +136,7 @@ const defaults: SettingsData = {
   screenSaverAfter: 0,
   requirePassword: true,
   keyRepeat: 0.6,
+  installed: [],
 };
 
 export const useSettings = create<SettingsState>()(

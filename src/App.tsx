@@ -1,6 +1,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useReminders } from "./apps/calendar/store";
+import { useReminderAlerts } from "./apps/reminders/store";
+import { useAlarms } from "./apps/store/clockStore";
 import { useHotkeys } from "./os/hotkeys";
 import { useIsDark, useSettings } from "./os/settings";
 import { useSystem } from "./os/system";
@@ -122,6 +124,8 @@ export function App() {
   const narrow = useSyncExternalStore(onResize, () => window.innerWidth < 1024);
   useHotkeys();
   useReminders();
+  useReminderAlerts();
+  useAlarms();
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);

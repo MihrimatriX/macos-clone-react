@@ -29,7 +29,7 @@ export function seedNodes(mimeOf: MimeOf): Nodes {
 
   add(null, "", undefined, ROOT);
   add(ROOT, "Applications", undefined, APPLICATIONS);
-  for (const app of APPS.filter((a) => !a.hidden)) add(APPLICATIONS, `${app.name}.app`, app.id);
+  for (const app of APPS.filter((a) => !a.hidden && !a.optional)) add(APPLICATIONS, `${app.name}.app`, app.id);
   add(add(ROOT, "Users"), "guest", undefined, HOME);
   add(HOME, ".Trash", undefined, TRASH);
 
@@ -150,4 +150,18 @@ function chiptune(notes: number[], noteSeconds: number) {
   let binary = "";
   for (const byte of new Uint8Array(view.buffer)) binary += String.fromCharCode(byte);
   return `data:audio/wav;base64,${btoa(binary)}`;
+}
+
+/** Adds an Applications entry for every built-in app missing one, for file systems saved by older versions. */
+export function addMissingApps(nodes: Nodes, mimeOf: MimeOf): Nodes {
+  const present = new Set(
+    Object.values(nodes)
+      .filter((n) => n.parentId === APPLICATIONS)
+      .map((n) => n.content),
+  );
+  const next = { ...nodes };
+  const add = adder(next, mimeOf);
+  for (const app of APPS.filter((a) => !a.hidden && !a.optional && !present.has(a.id)))
+    add(APPLICATIONS, `${app.name}.app`, app.id);
+  return next;
 }

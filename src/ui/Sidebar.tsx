@@ -29,8 +29,8 @@ export function Sidebar({ sections, active, onSelect, onDrop, onContextMenu, hea
       {/* Scrolling lives inside: overflow on the glass itself would clip its corner fillers. */}
       <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-2 pt-[42px] pb-2">
         {header}
-        {sections.map((section) => (
-          <div key={section.title ?? "main"} className="flex flex-col gap-px">
+        {sections.map((section, i) => (
+          <div key={section.title ?? i} className="flex flex-col gap-px">
             {section.title && <h3 className="px-2 pb-0.5 font-semibold text-[11px] text-muted">{section.title}</h3>}
             {section.items.map((item) => (
               <button

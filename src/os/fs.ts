@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { idbStorage } from "./idb";
-import { APPLICATIONS, DESKTOP, desktopExtras, HOME, ROOT, seedNodes, TRASH } from "./seed";
+import { APPLICATIONS, addMissingApps, DESKTOP, desktopExtras, HOME, ROOT, seedNodes, TRASH } from "./seed";
 
 export { APPLICATIONS, DESKTOP, HOME, ROOT, TRASH };
 
@@ -305,10 +305,11 @@ export const useFs = create<FsState>()(
       name: "fs",
       storage: createJSONStorage(() => (typeof indexedDB === "undefined" ? localStorage : idbStorage)),
       partialize: (s) => ({ nodes: s.nodes }),
-      version: 1,
+      version: 2,
       migrate: (persisted, version) => {
         const state = persisted as { nodes: Nodes };
-        return version < 1 ? { nodes: addDesktopExtras(state.nodes) } : state;
+        const withExtras = version < 1 ? addDesktopExtras(state.nodes) : state.nodes;
+        return { nodes: version < 2 ? addMissingApps(withExtras, mimeOf) : withExtras };
       },
     },
   ),
