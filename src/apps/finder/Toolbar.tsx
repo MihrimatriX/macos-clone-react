@@ -13,9 +13,11 @@ interface Props {
   onView: (view: "icons" | "list") => void;
   query: string;
   onQuery: (query: string) => void;
+  onEmptyTrash: () => void;
 }
 
-export function Toolbar({ dir, title, canBack, canForward, onStep, view, onView, query, onQuery }: Props) {
+export function Toolbar(props: Props) {
+  const { dir, title, canBack, canForward, onStep, view, onView, query, onQuery } = props;
   return (
     <div className="titlebar toolbar">
       <div className="pill">
@@ -28,7 +30,7 @@ export function Toolbar({ dir, title, canBack, canForward, onStep, view, onView,
       </div>
       <h1 className="ml-1 min-w-0 flex-1 truncate font-bold text-[15px]">{title}</h1>
       {dir === TRASH && (
-        <button type="button" className="btn" onClick={useFs.getState().emptyTrash}>
+        <button type="button" className="btn" onClick={props.onEmptyTrash}>
           Empty
         </button>
       )}

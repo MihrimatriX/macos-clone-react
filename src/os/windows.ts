@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent } from "react";
 import { create } from "zustand";
 import { appForMime, getApp } from "./apps";
+import { alert, useDialogs } from "./dialogs";
 import { useFs } from "./fs";
 import { notify } from "./notify";
 
@@ -25,8 +26,6 @@ export interface Win {
   maximized: boolean;
   /** Unsaved changes; an app that sets this must handle the "save-and-close" command. */
   dirty: boolean;
-  /** The "save changes?" sheet is showing. */
-  confirmClose: boolean;
   props: WinProps;
 }
 
@@ -44,6 +43,11 @@ interface WindowsState {
   update: (id: string, patch: Partial<Win>) => void;
   quit: (appId: string) => void;
   cycle: (appId: string) => void;
+  /** Hides every app except this one (⌥⌘H). */
+  hideOthers: (appId: string) => void;
+  showAll: () => void;
+  /** Raises all of an app's windows above other apps, keeping their order (Window → Bring All to Front). */
+  bringAllToFront: (appId: string) => void;
 }
 
 const topVisible = (wins: Win[]) =>
@@ -84,7 +88,6 @@ export const useWindows = create<WindowsState>()((set, get) => {
         minimized: false,
         maximized: false,
         dirty: false,
-        confirmClose: false,
         props,
       };
       set((s) => ({ wins: [...s.wins, win], focusedId: win.id, topZ: win.z }));
@@ -105,20 +108,29 @@ export const useWindows = create<WindowsState>()((set, get) => {
       }));
     },
 
-    close: (id) =>
+    close: (id) => {
+      cancelDialogs(id);
       set((s) => {
         const wins = s.wins.filter((w) => w.id !== id);
         return { wins, focusedId: topVisible(wins) };
-      }),
+      });
+    },
 
     requestClose: (id) => {
       const win = get().wins.find((w) => w.id === id);
-      if (win?.dirty) {
-        get().focus(id);
-        patch(id, { confirmClose: true });
-      } else {
-        get().close(id);
-      }
+      if (!win?.dirty) return get().close(id);
+      get().focus(id);
+      // One question per window: a second ⌘W while it is up does nothing.
+      if (useDialogs.getState().dialogs.some((d) => d.winId === id)) return;
+      const name = win.title.replace(/ — Edited$/, "");
+      alert(id, {
+        title: `Do you want to save the changes made to the document “${name}”?`,
+        message: "Your changes will be lost if you don’t save them.",
+        buttons: [{ label: "Save", role: "default" }, { label: "Don’t Save" }, { label: "Cancel", role: "cancel" }],
+      }).then(({ button }) => {
+        if (button === 0) sendCommand(id, "save-and-close");
+        else if (button === 1) get().close(id);
+      });
     },
 
     minimize: (id) =>
@@ -141,6 +153,27 @@ export const useWindows = create<WindowsState>()((set, get) => {
       for (const w of get().wins.filter((win) => win.appId === appId)) get().requestClose(w.id);
     },
 
+    hideOthers: (appId) =>
+      set((s) => {
+        const wins = s.wins.map((w) => (w.appId === appId ? w : { ...w, hidden: true }));
+        return { wins, focusedId: topVisible(wins) };
+      }),
+
+    showAll: () => set((s) => ({ wins: s.wins.map((w) => ({ ...w, hidden: false })) })),
+
+    bringAllToFront: (appId) =>
+      set((s) => {
+        let z = s.topZ;
+        const raised = new Map(
+          s.wins
+            .filter((w) => w.appId === appId && !w.minimized)
+            .sort((a, b) => a.z - b.z)
+            .map((w) => [w.id, ++z]),
+        );
+        const wins = s.wins.map((w) => (raised.has(w.id) ? { ...w, z: raised.get(w.id) ?? w.z, hidden: false } : w));
+        return { wins, topZ: z, focusedId: topVisible(wins) };
+      }),
+
     cycle: (appId) => {
       const own = get().wins.filter((w) => w.appId === appId);
       if (own.length < 2) return;
@@ -150,12 +183,26 @@ export const useWindows = create<WindowsState>()((set, get) => {
   };
 });
 
-/** Opens a folder in Finder, launches an .app, or opens a file in the app registered for its type. */
-export function openNode(id: string) {
+/** Resolves any sheets still up on a closing window as if they were cancelled. */
+function cancelDialogs(winId: string) {
+  const { dialogs, dismiss } = useDialogs.getState();
+  for (const d of dialogs.filter((dialog) => dialog.winId === winId)) {
+    dismiss(d.id);
+    if (d.kind === "alert") d.resolve({ button: -1, suppressed: false });
+    else d.resolve(null);
+  }
+}
+
+/**
+ * Opens a folder in Finder, launches an .app, or opens a file in the app registered for its type.
+ * `withApp` is the Open With choice; it overrides the default app.
+ */
+export function openNode(id: string, withApp?: string) {
   const node = useFs.getState().nodes[id];
   const { open } = useWindows.getState();
   if (!node) return;
-  if (node.kind === "dir") open("finder", { dirId: id });
+  if (withApp) open(withApp, node.kind === "dir" ? { dirId: id } : { fileId: id });
+  else if (node.kind === "dir") open("finder", { dirId: id });
   else if (node.mime === "application/x-app") open(node.content);
   else {
     const app = appForMime(node.mime);

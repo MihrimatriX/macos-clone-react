@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Play, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { AppProps } from "../os/apps";
+import { openPanel } from "../os/dialogs";
 import { children, fileUrl, findChild, HOME, useFs } from "../os/fs";
 import { useCommand, useWindows } from "../os/windows";
 
@@ -67,6 +68,22 @@ export default function Preview({ win }: AppProps) {
     slideshow: startSlideshow,
     previous: () => go(-1),
     next: () => go(1),
+    open: async () => {
+      const [id] = (await openPanel(win.id, { types: ["image/"], dirId: folder })) ?? [];
+      if (!id) return;
+      const siblings = children(useFs.getState().nodes, useFs.getState().nodes[id]?.parentId ?? folder).filter((n) =>
+        n.mime.startsWith("image/"),
+      );
+      update(win.id, { props: { ...win.props, fileId: id } });
+      setIndex(
+        Math.max(
+          0,
+          siblings.findIndex((n) => n.id === id),
+        ),
+      );
+      setZoom(1);
+      setRotation(0);
+    },
   };
   useCommand(win.id, (command) => commands[command]?.());
 

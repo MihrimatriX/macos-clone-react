@@ -73,11 +73,24 @@ export const APPS: AppDef[] = [
           { label: "Open", command: "open", shortcut: "⌘O" },
           "sep",
           { label: "Get Info", command: "get-info", shortcut: "⌘I" },
+          { label: "Quick Look", command: "quick-look", shortcut: "⌘Y" },
           { label: "Rename", command: "rename" },
           { label: "Duplicate", command: "duplicate", shortcut: "⌘D" },
           "sep",
           { label: "Move to Trash", command: "trash", shortcut: "⌘⌫" },
           { label: "Empty Trash", command: "empty-trash", shortcut: "⇧⌘⌫" },
+        ],
+      },
+      {
+        title: "Edit",
+        items: [
+          { label: "Undo", command: "undo", shortcut: "⌘Z" },
+          { label: "Redo", command: "redo", shortcut: "⇧⌘Z" },
+          "sep",
+          { label: "Copy", command: "copy", shortcut: "⌘C" },
+          { label: "Paste Item", command: "paste", shortcut: "⌘V" },
+          { label: "Move Item Here", command: "move-here", shortcut: "⌥⌘V" },
+          { label: "Select All", command: "select-all", shortcut: "⌘A" },
         ],
       },
       {
@@ -214,6 +227,7 @@ export const APPS: AppDef[] = [
     minSize: { w: 360, h: 300 },
     singleInstance: false,
     menus: [
+      { title: "File", items: [{ label: "Open…", command: "open", shortcut: "⌘O" }] },
       {
         title: "View",
         items: [
@@ -352,23 +366,59 @@ export function getApp(id: string): AppDef {
 
 export const visibleApps = () => APPS.filter((a) => !a.hidden);
 
-export const appForMime = (mime: string) =>
-  APPS.find((a) => a.fileTypes.some((type) => (type.endsWith("/") ? mime.startsWith(type) : mime === type)));
+const opens = (app: AppDef, mime: string) =>
+  app.fileTypes.some((type) => (type.endsWith("/") ? mime.startsWith(type) : mime === type));
 
-/** Full menu bar for an app: app menu, the app's own menus, then the shared Window menu. */
+export const appForMime = (mime: string) => APPS.find((a) => opens(a, mime));
+
+/** Every app that can open a file, default first; the Open With submenu. Text-like files can always go to TextEdit. */
+export function appsForMime(mime: string) {
+  const textual = /^text\/|json|xml|javascript|typescript/.test(mime);
+  return APPS.filter((a) => !a.hidden && (opens(a, mime) || (a.id === "textedit" && textual)));
+}
+
+/** Commands that act on text when a text field has focus, and go to the window otherwise. */
+export const EDIT_COMMANDS = new Set(["undo", "redo", "cut", "copy", "paste", "select-all"]);
+
+/** The standard Edit menu for apps that do not define their own. */
+const EDIT_MENU: MenuDef = {
+  title: "Edit",
+  items: [
+    { label: "Undo", command: "undo", shortcut: "⌘Z" },
+    { label: "Redo", command: "redo", shortcut: "⇧⌘Z" },
+    "sep",
+    { label: "Cut", command: "cut", shortcut: "⌘X" },
+    { label: "Copy", command: "copy", shortcut: "⌘C" },
+    { label: "Paste", command: "paste", shortcut: "⌘V" },
+    { label: "Select All", command: "select-all", shortcut: "⌘A" },
+  ],
+};
+
+/**
+ * Full menu bar for an app in AppKit order: the app menu, File, Edit (the standard one unless the app has
+ * its own), the app's other menus, then the shared Window and Help menus.
+ */
 export function menusFor(app: AppDef): MenuDef[] {
+  const own = app.menus;
+  const hasEdit = own.some((m) => m.title === "Edit");
+  const fileAt = own[0]?.title === "File" ? 1 : 0;
+  const middle = hasEdit ? own : [...own.slice(0, fileAt), EDIT_MENU, ...own.slice(fileAt)];
   return [
     {
       title: app.name,
       items: [
-        { label: "About This Mac", command: "about" },
+        { label: `About ${app.name}`, command: "about-app" },
         "sep",
         { label: "System Settings…", command: "settings", shortcut: "⌘," },
+        "sep",
+        { label: `Hide ${app.name}`, command: "hide", shortcut: "⌘H" },
+        { label: "Hide Others", command: "hide-others", shortcut: "⌥⌘H" },
+        { label: "Show All", command: "show-all" },
         "sep",
         { label: `Quit ${app.name}`, command: "quit", shortcut: "⌘Q" },
       ],
     },
-    ...app.menus,
+    ...middle,
     {
       title: "Window",
       items: [
@@ -377,7 +427,10 @@ export function menusFor(app: AppDef): MenuDef[] {
         { label: "Cycle Through Windows", command: "cycle", shortcut: "⌘`" },
         "sep",
         { label: "Close Window", command: "close", shortcut: "⌘W" },
+        "sep",
+        { label: "Bring All to Front", command: "bring-all" },
       ],
     },
+    { title: "Help", items: [{ label: `${app.name} Help`, command: "help" }] },
   ];
 }

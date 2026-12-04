@@ -5,8 +5,8 @@ import { Rnd } from "react-rnd";
 import { getApp } from "../os/apps";
 import { useSettings } from "../os/settings";
 import { useSystem } from "../os/system";
-import { sendCommand, useWindows } from "../os/windows";
-import { Sheet } from "../ui/Sheet";
+import { useWindows } from "../os/windows";
+import { WindowDialogs } from "../ui/Dialogs";
 
 /** Height of the menu bar; notched displays use a taller bar that matches the notch. */
 export const MENU_H = 32;
@@ -64,7 +64,7 @@ export function Window({ id, missionIndex, missionCount }: { id: string; mission
   const [snap, setSnap] = useState<"left" | "right" | null>(null);
   if (!win) return null;
 
-  const { focus, update, requestClose, minimize, toggleMax, close } = useWindows.getState();
+  const { focus, update, requestClose, minimize, toggleMax } = useWindows.getState();
   const app = getApp(win.appId);
   const rect = win.maximized ? area : win;
   const half = { x: snap === "right" ? area.x + area.w / 2 : area.x, y: area.y, w: area.w / 2, h: area.h };
@@ -118,6 +118,7 @@ export function Window({ id, missionIndex, missionCount }: { id: string; mission
       >
         <motion.div
           className="window"
+          data-win={id}
           data-active={active}
           data-unified={app.unified ?? false}
           initial={{ opacity: 0, scale: 0.92 }}
@@ -160,32 +161,7 @@ export function Window({ id, missionIndex, missionCount }: { id: string; mission
             <Suspense fallback={null}>
               <app.component win={win} />
             </Suspense>
-            {win.confirmClose && (
-              <Sheet>
-                <p className="mb-1 font-semibold">
-                  Do you want to save the changes to “{win.title.replace(/ — Edited$/, "")}”?
-                </p>
-                <p className="mb-4 text-muted text-xs">Your changes will be lost if you don’t save them.</p>
-                <div className="flex justify-end gap-2">
-                  <button type="button" className="btn mr-auto" onClick={() => close(id)}>
-                    Don’t Save
-                  </button>
-                  <button type="button" className="btn" onClick={() => update(id, { confirmClose: false })}>
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    onClick={() => {
-                      update(id, { confirmClose: false });
-                      sendCommand(id, "save-and-close");
-                    }}
-                  >
-                    Save
-                  </button>
-                </div>
-              </Sheet>
-            )}
+            <WindowDialogs winId={id} appId={win.appId} />
           </div>
         </motion.div>
       </Rnd>

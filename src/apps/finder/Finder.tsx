@@ -1,9 +1,19 @@
 import { AppWindow, CircleArrowDown, FileText, House, Image, Monitor, Music, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { AppProps } from "../../os/apps";
-import { APPLICATIONS, children, findChild, HOME, isInside, type Nodes, TRASH, uniqueName, useFs } from "../../os/fs";
+import { type AppProps, appsForMime } from "../../os/apps";
+import { confirm } from "../../os/dialogs";
+import {
+  duplicateNodes,
+  newFolder as makeFolder,
+  pasteInto,
+  renameNode,
+  trashNodes,
+  useClipboard,
+} from "../../os/fileops";
+import { APPLICATIONS, children, findChild, HOME, isInside, type Nodes, TRASH, useFs } from "../../os/fs";
 import { useSystem } from "../../os/system";
 import { openNode, useCommand, useWindows } from "../../os/windows";
+import { toggleQuickLook } from "../../shell/QuickLook";
 import { attempt, dropInto } from "../../ui/dnd";
 import type { MenuItem } from "../../ui/Menu";
 import { Sidebar } from "../../ui/Sidebar";
@@ -63,16 +73,61 @@ export default function Finder({ win }: AppProps) {
   };
   const openItem = (id: string) => (nodes[id]?.kind === "dir" ? go(id) : openNode(id));
   const newFolder = () => {
-    const id = fs.create(dir, uniqueName(nodes, dir, "untitled folder"), "dir");
+    const id = makeFolder(dir);
+    if (!id) return;
     setSelected([id]);
     setRenaming(id);
   };
-  const duplicate = () => {
-    for (const id of selected) attempt(() => fs.copy(id, dir, uniqueName(nodes, dir, nodes[id]?.name ?? "copy")));
-  };
-  const trashSelected = () => {
-    for (const id of selected) attempt(() => (dir === TRASH ? fs.remove(id) : fs.trash(id)));
+  const duplicate = () => setSelected(duplicateNodes(selected));
+  const trashSelected = async () => {
+    if (dir !== TRASH) {
+      trashNodes(selected);
+      setSelected([]);
+      return;
+    }
+    const sure = await confirm(
+      win.id,
+      `Are you sure you want to delete ${selected.length === 1 ? `“${nodes[selected[0] ?? ""]?.name}”` : `these ${selected.length} items`}?`,
+      "This item will be deleted immediately. You can’t undo this action.",
+      "Delete",
+      true,
+    );
+    if (!sure) return;
+    for (const id of selected) attempt(() => fs.remove(id));
     setSelected([]);
+  };
+  const emptyTrash = async () => {
+    const count = children(useFs.getState().nodes, TRASH).length;
+    if (!count) return;
+    const sure = await confirm(
+      win.id,
+      `Are you sure you want to permanently erase the ${count === 1 ? "item" : `${count} items`} in the Trash?`,
+      "You can’t undo this action.",
+      "Empty Trash",
+      true,
+    );
+    if (sure) fs.emptyTrash();
+  };
+  const paste = (move: boolean) => {
+    if (dir === TRASH) return;
+    const ids = pasteInto(dir, move);
+    if (ids.length) setSelected(ids);
+  };
+  /** The Open With submenu: every capable app, the default one first and marked. */
+  const openWith = (id: string): MenuItem[] => {
+    const node = nodes[id];
+    if (!node || node.kind === "dir" || node.mime === "application/x-app") return [];
+    const apps = appsForMime(node.mime);
+    if (!apps.length) return [];
+    return [
+      {
+        label: "Open With",
+        items: apps.map((app, i) => ({
+          label: i === 0 ? `${app.name} (default)` : app.name,
+          onSelect: () => openNode(id, app.id),
+        })),
+      },
+    ];
   };
 
   const commands: Record<string, () => void> = {
@@ -82,7 +137,12 @@ export default function Finder({ win }: AppProps) {
     rename: () => setRenaming(selected[0] ?? null),
     duplicate,
     trash: trashSelected,
-    "empty-trash": fs.emptyTrash,
+    "empty-trash": emptyTrash,
+    "quick-look": () => toggleQuickLook(selected),
+    copy: () => selected.length && useClipboard.set(selected),
+    paste: () => paste(false),
+    "move-here": () => paste(true),
+    "select-all": () => setSelected(items.map((n) => n.id)),
     "view-icons": () => setView("icons"),
     "view-list": () => setView("list"),
     back: () => step(-1),
@@ -99,23 +159,35 @@ export default function Finder({ win }: AppProps) {
     nodes[id]?.parentId === TRASH
       ? [
           { label: "Put Back", onSelect: () => fs.restore(id) },
-          { label: "Delete Immediately", onSelect: () => fs.remove(id) },
+          { label: "Delete Immediately…", onSelect: trashSelected },
         ]
       : [
           { label: "Open", onSelect: () => openItem(id) },
+          ...openWith(id),
+          "sep",
+          { label: "Move to Trash", onSelect: trashSelected },
+          "sep",
           { label: "Get Info", onSelect: () => open("info", { fileId: id }) },
           { label: "Rename", onSelect: () => setRenaming(id) },
           { label: "Duplicate", onSelect: duplicate },
+          { label: `Quick Look`, onSelect: () => toggleQuickLook(selected.includes(id) ? selected : [id]) },
           "sep",
-          { label: "Move to Trash", onSelect: trashSelected },
+          { label: "Copy", onSelect: () => useClipboard.set(selected.includes(id) ? selected : [id]) },
         ];
+  const clipboard = useClipboard.get().ids.filter((id) => nodes[id]);
   const backgroundMenu: MenuItem[] = [
     { label: "New Folder", onSelect: newFolder, disabled: dir === TRASH },
+    "sep",
     { label: "Get Info", onSelect: () => open("info", { fileId: dir }) },
+    {
+      label: clipboard.length > 1 ? `Paste ${clipboard.length} Items` : "Paste Item",
+      disabled: !clipboard.length || dir === TRASH,
+      onSelect: () => paste(false),
+    },
     "sep",
     { label: "as Icons", checked: view === "icons", onSelect: () => setView("icons") },
     { label: "as List", checked: view === "list", onSelect: () => setView("list") },
-    ...(dir === TRASH ? ["sep" as const, { label: "Empty Trash", onSelect: fs.emptyTrash }] : []),
+    ...(dir === TRASH ? ["sep" as const, { label: "Empty Trash", onSelect: emptyTrash }] : []),
   ];
 
   const sidebar = [
@@ -131,7 +203,7 @@ export default function Finder({ win }: AppProps) {
         onSelect={go}
         onDrop={(id, e) => dropInto(e, id)}
         onContextMenu={(id, e) =>
-          id === TRASH && useSystem.getState().openContextMenu(e, [{ label: "Empty Trash", onSelect: fs.emptyTrash }])
+          id === TRASH && useSystem.getState().openContextMenu(e, [{ label: "Empty Trash", onSelect: emptyTrash }])
         }
       />
       <div className="flex min-w-0 flex-1 flex-col bg-surface">
@@ -145,6 +217,7 @@ export default function Finder({ win }: AppProps) {
           onView={setView}
           query={query}
           onQuery={setQuery}
+          onEmptyTrash={emptyTrash}
         />
         <FileView
           items={items}
@@ -157,8 +230,9 @@ export default function Finder({ win }: AppProps) {
           onRename={setRenaming}
           onRenamed={(id, name) => {
             setRenaming(null);
-            if (name) attempt(() => fs.rename(id, name));
+            if (name) renameNode(id, name);
           }}
+          onQuickLook={() => toggleQuickLook(selected)}
           onOpen={openItem}
           onDropBackground={(e) => dropInto(e, dir)}
           itemMenu={itemMenu}

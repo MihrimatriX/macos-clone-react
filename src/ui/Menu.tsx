@@ -1,5 +1,5 @@
 import { Check, ChevronRight } from "lucide-react";
-import { type CSSProperties, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export interface MenuAction {
   label: string;
@@ -32,6 +32,20 @@ export function MenuList({ items, onClose, onBack, autoFocus = true, style, clas
   useEffect(() => {
     if (autoFocus) ref.current?.focus();
   }, [autoFocus]);
+
+  // A submenu that would run off the right edge of the screen opens to the left of its parent instead,
+  // and any menu that would run off the bottom is nudged up.
+  const submenu = onBack !== undefined;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (submenu && r.right > window.innerWidth - 4) {
+      el.style.left = "auto";
+      el.style.right = "100%";
+    }
+    if (r.bottom > window.innerHeight - 4) el.style.marginTop = `${window.innerHeight - 4 - r.bottom}px`;
+  }, [submenu]);
 
   const highlight = (i: number) => {
     setActive(i);

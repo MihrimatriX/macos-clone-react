@@ -27,6 +27,7 @@ interface Props {
   onRename: (id: string) => void;
   onRenamed: (id: string, name: string | null) => void;
   onOpen: (id: string) => void;
+  onQuickLook: () => void;
   onDropBackground: (e: DragEvent) => void;
   itemMenu: (id: string) => MenuItem[];
   backgroundMenu: MenuItem[];
@@ -66,9 +67,30 @@ export function FileView(props: Props) {
     onDrop: node.kind === "dir" ? (e: DragEvent) => dropInto(e, node.id) : undefined,
   });
 
+  /** Finder's keyboard: Return renames, Space previews, ⌘↓ opens, arrows move the selection. */
   const onKeyDown = (e: KeyboardEvent) => {
     const [first] = selected;
+    const last = selected.at(-1);
+    const at = items.findIndex((n) => n.id === last);
+    const move = (delta: number) => {
+      const next = items[Math.min(items.length - 1, Math.max(0, at < 0 ? 0 : at + delta))];
+      if (!next) return;
+      onSelect(e.shiftKey ? [...selected.filter((id) => id !== next.id), next.id] : [next.id]);
+      e.preventDefault();
+    };
+    // Icon view moves by rows as well as columns, so it needs the grid width.
+    const perRow =
+      view === "icons" ? Math.max(1, Math.floor(((e.currentTarget as HTMLElement).clientWidth - 32) / 100)) : 1;
     if (e.key === "Enter" && first) props.onRename(first);
+    else if (e.key === " ") {
+      e.preventDefault();
+      props.onQuickLook();
+    } else if (e.key === "ArrowDown" && cmdHeld(e)) {
+      if (first) onOpen(first);
+    } else if (e.key === "ArrowDown") move(perRow);
+    else if (e.key === "ArrowUp" && !cmdHeld(e)) move(-perRow);
+    else if (e.key === "ArrowRight" && view === "icons") move(1);
+    else if (e.key === "ArrowLeft" && view === "icons") move(-1);
   };
 
   return (

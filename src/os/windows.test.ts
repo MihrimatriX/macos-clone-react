@@ -1,7 +1,11 @@
 import { beforeEach, expect, test } from "bun:test";
+import { useDialogs } from "./dialogs";
 import { activeAppId, useWindows } from "./windows";
 
-beforeEach(() => useWindows.setState({ wins: [], focusedId: null, topZ: 0 }));
+beforeEach(() => {
+  useWindows.setState({ wins: [], focusedId: null, topZ: 0 });
+  useDialogs.setState({ dialogs: [] });
+});
 const wm = () => useWindows.getState();
 
 test("open focuses the new window and stacks it on top", () => {
@@ -37,7 +41,21 @@ test("dirty windows ask before closing", () => {
   const id = wm().open("textedit");
   wm().update(id, { dirty: true });
   wm().requestClose(id);
-  expect(wm().wins[0]?.confirmClose).toBe(true);
+  wm().requestClose(id);
+  const sheets = useDialogs.getState().dialogs;
+  expect(sheets).toHaveLength(1);
+  expect(sheets[0]?.winId).toBe(id);
+  expect(wm().wins).toHaveLength(1);
+});
+
+test("closing a window cancels its open sheets", async () => {
+  const id = wm().open("textedit");
+  wm().update(id, { dirty: true });
+  wm().requestClose(id);
+  const sheet = useDialogs.getState().dialogs[0];
+  wm().close(id);
+  expect(useDialogs.getState().dialogs).toHaveLength(0);
+  expect(sheet?.kind).toBe("alert");
 });
 
 test("cycle brings the app's bottom window to the front", () => {

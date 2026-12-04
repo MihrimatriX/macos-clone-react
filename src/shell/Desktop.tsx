@@ -1,13 +1,25 @@
 import { type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { children, DESKTOP, type FsNode, uniqueName, useFs } from "../os/fs";
+import { appsForMime } from "../os/apps";
+import {
+  duplicateNodes,
+  newFolder as makeFolder,
+  moveNodes,
+  pasteInto,
+  renameNode,
+  trashNodes,
+  useClipboard,
+} from "../os/fileops";
+import { children, DESKTOP, type FsNode, useFs } from "../os/fs";
 import { cmdHeld } from "../os/hotkeys";
 import { useIsDark, useSettings } from "../os/settings";
 import { useSystem } from "../os/system";
 import { WALLPAPERS } from "../os/wallpapers";
-import { openNode, useWindows } from "../os/windows";
-import { allowDrop, attempt, dropInto, readDrag, startDrag } from "../ui/dnd";
+import { openNode, useCommand, useWindows } from "../os/windows";
+import { allowDrop, dropInto, readDrag, startDrag } from "../ui/dnd";
 import { FileIcon } from "../ui/FileIcon";
+import type { MenuItem } from "../ui/Menu";
+import { toggleQuickLook } from "./QuickLook";
 import { MENU_H } from "./Window";
 
 const CELL = 104;
@@ -47,11 +59,53 @@ export function Desktop() {
   let free = 0;
   const placed = items.map((node) => ({ node, pos: node.pos ?? slot(free++) }));
 
-  const newFolder = (at: { x: number; y: number }) => {
-    const id = fs.create(DESKTOP, uniqueName(fs.nodes, DESKTOP, "untitled folder"), "dir");
-    fs.setPos(id, { x: at.x - ICON.w / 2, y: at.y - 30 });
+  const newFolder = (at?: { x: number; y: number }) => {
+    const id = makeFolder(DESKTOP);
+    if (!id) return;
+    if (at) fs.setPos(id, { x: at.x - ICON.w / 2, y: at.y - 30 });
     setSelected([id]);
     setRenaming(id);
+  };
+  const paste = (move: boolean) => {
+    const ids = pasteInto(DESKTOP, move);
+    if (ids.length) setSelected(ids);
+  };
+
+  // Finder's menus act on the Desktop when no window is focused (see runCommand).
+  const commands: Record<string, () => void> = {
+    "new-folder": () => newFolder(),
+    open: () =>
+      selected.forEach((id) => {
+        openNode(id);
+      }),
+    "get-info": () => open("info", { fileId: selected[0] ?? DESKTOP }),
+    rename: () => setRenaming(selected[0] ?? null),
+    duplicate: () => setSelected(duplicateNodes(selected)),
+    trash: () => {
+      trashNodes(selected);
+      setSelected([]);
+    },
+    "quick-look": () => toggleQuickLook(selected),
+    copy: () => selected.length && useClipboard.set(selected),
+    paste: () => paste(false),
+    "move-here": () => paste(true),
+    "select-all": () => setSelected(items.map((n) => n.id)),
+  };
+  useCommand("desktop", (command) => commands[command]?.());
+
+  const openWith = (node: FsNode): MenuItem[] => {
+    if (node.kind === "dir" || node.mime === "application/x-app") return [];
+    const apps = appsForMime(node.mime);
+    if (!apps.length) return [];
+    return [
+      {
+        label: "Open With",
+        items: apps.map((app, i) => ({
+          label: i === 0 ? `${app.name} (default)` : app.name,
+          onSelect: () => openNode(node.id, app.id),
+        })),
+      },
+    ];
   };
 
   const sortBy = (key: string) =>
@@ -62,10 +116,17 @@ export function Desktop() {
   const backgroundMenu = (e: MouseEvent) => {
     if (e.target !== e.currentTarget) return;
     const at = { x: e.clientX, y: e.clientY };
+    const clip = useClipboard.get().ids.filter((id) => fs.nodes[id]);
     openContextMenu(e, [
       { label: "New Folder", onSelect: () => newFolder(at) },
+      "sep",
       { label: "Get Info", onSelect: () => open("info", { fileId: DESKTOP }) },
       { label: "Change Wallpaper…", onSelect: () => open("settings", { pane: "Wallpaper" }) },
+      {
+        label: clip.length > 1 ? `Paste ${clip.length} Items` : "Paste Item",
+        disabled: !clip.length,
+        onSelect: () => paste(false),
+      },
       "sep",
       ...Object.keys(SORTS).map((key) => ({ label: `Sort by ${key}`, onSelect: () => sortBy(key) })),
     ]);
@@ -73,13 +134,26 @@ export function Desktop() {
 
   const iconMenu = (e: MouseEvent, node: FsNode) => {
     e.stopPropagation();
+    const targets = selected.includes(node.id) ? selected : [node.id];
     if (!selected.includes(node.id)) setSelected([node.id]);
     openContextMenu(e, [
-      { label: "Open", onSelect: () => openNode(node.id) },
+      {
+        label: "Open",
+        onSelect: () =>
+          targets.forEach((id) => {
+            openNode(id);
+          }),
+      },
+      ...openWith(node),
+      "sep",
+      { label: "Move to Trash", onSelect: () => trashNodes(targets) },
+      "sep",
       { label: "Get Info", onSelect: () => open("info", { fileId: node.id }) },
       { label: "Rename", onSelect: () => setRenaming(node.id) },
+      { label: "Duplicate", onSelect: () => setSelected(duplicateNodes(targets)) },
+      { label: "Quick Look", onSelect: () => toggleQuickLook(targets) },
       "sep",
-      { label: "Move to Trash", onSelect: () => fs.trash(node.id) },
+      { label: "Copy", onSelect: () => useClipboard.set(targets) },
     ]);
   };
 
@@ -94,8 +168,8 @@ export function Desktop() {
     for (const { node, pos } of placed.filter((p) => payload.ids.includes(p.node.id)))
       fs.setPos(node.id, { x: pos.x + e.clientX - payload.x, y: pos.y + e.clientY - payload.y });
     const incoming = payload.ids.filter((id) => fs.nodes[id] && fs.nodes[id]?.parentId !== DESKTOP);
-    for (const id of incoming) attempt(() => fs.move(id, DESKTOP));
-    dropped(incoming);
+    moveNodes(incoming, DESKTOP);
+    dropped(incoming.filter((id) => useFs.getState().nodes[id]?.parentId === DESKTOP));
   };
 
   const onPointerDown = (e: PointerEvent) => {
@@ -117,7 +191,10 @@ export function Desktop() {
   const onKeyDown = (e: KeyboardEvent) => {
     const [first] = selected;
     if (e.key === "Enter" && first) setRenaming(first);
-    if (e.key === "Backspace" && cmdHeld(e)) for (const id of selected) fs.trash(id);
+    if (e.key === " " && selected.length) {
+      e.preventDefault();
+      toggleQuickLook(selected);
+    }
   };
 
   return (
@@ -154,7 +231,7 @@ export function Desktop() {
             renaming={renaming === node.id}
             onRenamed={(name) => {
               setRenaming(null);
-              if (name) attempt(() => fs.rename(node.id, name));
+              if (name) renameNode(node.id, name);
             }}
           />
         </div>

@@ -16,8 +16,10 @@ import { Login } from "./shell/Login";
 import { MenuBar } from "./shell/MenuBar";
 import { MissionControl } from "./shell/MissionControl";
 import { NotificationCenter, Toasts } from "./shell/Notifications";
+import { QuickLook } from "./shell/QuickLook";
 import { Spotlight } from "./shell/Spotlight";
 import { Window } from "./shell/Window";
+import { ScreenDialogs } from "./ui/Dialogs";
 
 /** Camera housing of notched MacBooks. It is hardware, so it sits above every screen and phase. */
 function Notch() {
@@ -72,6 +74,8 @@ function Session() {
       <NotificationCenter />
       <Toasts />
       <AppSwitcher />
+      <QuickLook />
+      <ScreenDialogs />
       <ContextMenu />
     </>
   );
