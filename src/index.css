@@ -176,6 +176,9 @@ button {
 .window[data-unified="true"] {
   border-radius: 26px;
 }
+.window[data-fullscreen="true"] {
+  border-radius: 0;
+}
 /* Inactive windows lose vibrancy, like macOS. */
 .window:not([data-active="true"]) {
   background: var(--window-solid);

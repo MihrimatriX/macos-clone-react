@@ -18,7 +18,7 @@ export function AlertView({
   onDone: (result: AlertResult) => void;
 }) {
   const buttons = options.buttons ?? [{ label: "OK", role: "default" as const }];
-  const [suppressed, setSuppressed] = useState(false);
+  const [suppressed, setSuppressed] = useState(options.suppressionChecked ?? false);
   const press = (button: number) => onDone({ button, suppressed });
   const cancel = buttons.findIndex((b) => b.role === "cancel");
   const stacked = buttons.length > 2;

@@ -4,6 +4,8 @@ import { appForMime, getApp } from "./apps";
 import { alert, useDialogs } from "./dialogs";
 import { useFs } from "./fs";
 import { notify } from "./notify";
+import { type Rect, type Tile, tileRect } from "./screen";
+import { useSettings } from "./settings";
 
 export interface WinProps {
   fileId?: string;
@@ -24,15 +26,29 @@ export interface Win {
   /** Hidden with its app (Dock menu → Hide); shown again when the app is activated. */
   hidden?: boolean;
   maximized: boolean;
+  /** Full screen in its own Space. */
+  fullscreen?: boolean;
+  /** The Space (desktop) the window lives on. */
+  space: string;
+  /** Frame before the window was tiled, restored when it is dragged out or "Return to Previous Size". */
+  restore?: Rect | null;
   /** Unsaved changes; an app that sets this must handle the "save-and-close" command. */
   dirty: boolean;
   props: WinProps;
 }
 
+/** A Mission Control Space: an ordinary desktop, or the one a full-screen window gets to itself. */
+export type Space = { id: string; kind: "desktop" } | { id: string; kind: "full"; winId: string };
+
 interface WindowsState {
   wins: Win[];
   focusedId: string | null;
   topZ: number;
+  spaces: Space[];
+  /** The Space on screen. */
+  space: string;
+  /** The last desktop Space visited; new windows open there when a full-screen Space is showing. */
+  desktop: string;
   open: (appId: string, props?: WinProps) => string;
   focus: (id: string) => void;
   close: (id: string) => void;
@@ -48,11 +64,25 @@ interface WindowsState {
   showAll: () => void;
   /** Raises all of an app's windows above other apps, keeping their order (Window → Bring All to Front). */
   bringAllToFront: (appId: string) => void;
+  toggleFullscreen: (id: string) => void;
+  /** Sequoia tiling, Fill and Center; "restore" returns to the size before tiling. */
+  tile: (id: string, tile: Tile | "restore") => void;
+  addSpace: () => void;
+  removeSpace: (id: string) => void;
+  switchSpace: (id: string) => void;
+  /** ⌃← / ⌃→ */
+  stepSpace: (delta: number) => void;
+  /** Moves a window to another desktop Space (Dock menu → Options → Assign To). */
+  moveToSpace: (winId: string, spaceId: string) => void;
 }
 
-const topVisible = (wins: Win[]) =>
-  wins.filter((w) => !w.minimized && !w.hidden).reduce<Win | null>((top, w) => (top && top.z > w.z ? top : w), null)
-    ?.id ?? null;
+export const FIRST_SPACE = "desktop-1";
+
+/** The frontmost window that is showing on the given Space. */
+const topVisible = (wins: Win[], space?: string) =>
+  wins
+    .filter((w) => !w.minimized && !w.hidden && (!space || w.space === space))
+    .reduce<Win | null>((top, w) => (top && top.z > w.z ? top : w), null)?.id ?? null;
 
 export const useWindows = create<WindowsState>()((set, get) => {
   const patch = (id: string, change: Partial<Win>) =>
@@ -62,6 +92,9 @@ export const useWindows = create<WindowsState>()((set, get) => {
     wins: [],
     focusedId: null,
     topZ: 0,
+    spaces: [{ id: FIRST_SPACE, kind: "desktop" }],
+    space: FIRST_SPACE,
+    desktop: FIRST_SPACE,
 
     open: (appId, props = {}) => {
       const app = getApp(appId);
@@ -88,16 +121,21 @@ export const useWindows = create<WindowsState>()((set, get) => {
         minimized: false,
         maximized: false,
         dirty: false,
+        space: get().desktop,
         props,
       };
-      set((s) => ({ wins: [...s.wins, win], focusedId: win.id, topZ: win.z }));
+      // A window opened from a full-screen Space appears on the desktop it belongs to.
+      const onFull = get().spaces.find((sp) => sp.id === get().space)?.kind === "full";
+      set((s) => ({ wins: [...s.wins, win], focusedId: win.id, topZ: win.z, space: onFull ? s.desktop : s.space }));
       return win.id;
     },
 
     focus: (id) => {
       const z = get().topZ + 1;
-      const appId = get().wins.find((w) => w.id === id)?.appId;
-      // Bringing any window forward unhides the rest of its app, like macOS.
+      const target = get().wins.find((w) => w.id === id);
+      const appId = target?.appId;
+      // Bringing any window forward unhides the rest of its app, like macOS, and switches to its Space.
+      if (target && target.space !== get().space) get().switchSpace(target.space);
       set((s) => ({
         topZ: z,
         focusedId: id,
@@ -110,9 +148,12 @@ export const useWindows = create<WindowsState>()((set, get) => {
 
     close: (id) => {
       cancelDialogs(id);
+      const full = get().spaces.find((sp) => sp.kind === "full" && sp.winId === id);
       set((s) => {
         const wins = s.wins.filter((w) => w.id !== id);
-        return { wins, focusedId: topVisible(wins) };
+        const spaces = full ? s.spaces.filter((sp) => sp !== full) : s.spaces;
+        const space = full && s.space === full.id ? s.desktop : s.space;
+        return { wins, spaces, space, focusedId: topVisible(wins, space) };
       });
     },
 
@@ -133,19 +174,108 @@ export const useWindows = create<WindowsState>()((set, get) => {
       });
     },
 
-    minimize: (id) =>
+    minimize: (id) => {
+      // A full-screen window cannot be minimised; macOS leaves full screen instead.
+      if (get().wins.find((w) => w.id === id)?.fullscreen) return get().toggleFullscreen(id);
       set((s) => {
         const wins = s.wins.map((w) => (w.id === id ? { ...w, minimized: true } : w));
-        return { wins, focusedId: topVisible(wins) };
-      }),
+        return { wins, focusedId: topVisible(wins, s.space) };
+      });
+    },
 
     hide: (appId) =>
       set((s) => {
         const wins = s.wins.map((w) => (w.appId === appId ? { ...w, hidden: true } : w));
-        return { wins, focusedId: topVisible(wins) };
+        return { wins, focusedId: topVisible(wins, s.space) };
       }),
 
     toggleMax: (id) => set((s) => ({ wins: s.wins.map((w) => (w.id === id ? { ...w, maximized: !w.maximized } : w)) })),
+
+    toggleFullscreen: (id) => {
+      const win = get().wins.find((w) => w.id === id);
+      if (!win) return;
+      if (win.fullscreen) {
+        set((s) => ({
+          spaces: s.spaces.filter((sp) => !(sp.kind === "full" && sp.winId === id)),
+          wins: s.wins.map((w) => (w.id === id ? { ...w, fullscreen: false, space: s.desktop } : w)),
+          space: s.desktop,
+        }));
+      } else {
+        const space: Space = { id: `full-${id}`, kind: "full", winId: id };
+        set((s) => {
+          // The new Space goes right after the one the window came from, as in macOS.
+          const at = s.spaces.findIndex((sp) => sp.id === win.space) + 1;
+          const spaces = [...s.spaces.slice(0, at), space, ...s.spaces.slice(at)];
+          const wins = s.wins.map((w) =>
+            w.id === id ? { ...w, fullscreen: true, minimized: false, space: space.id } : w,
+          );
+          return { spaces, wins, space: space.id, focusedId: id };
+        });
+      }
+    },
+
+    tile: (id, tile) => {
+      const win = get().wins.find((w) => w.id === id);
+      if (!win) return;
+      if (win.fullscreen) get().toggleFullscreen(id);
+      if (tile === "restore") {
+        if (win.restore) patch(id, { ...win.restore, restore: null, maximized: false });
+        return;
+      }
+      const frame = tileRect(tile, { w: win.w, h: win.h }, useSettings.getState().tileMargins);
+      const restore = tile === "center" ? null : (win.restore ?? { x: win.x, y: win.y, w: win.w, h: win.h });
+      patch(id, { ...frame, restore, maximized: false });
+    },
+
+    addSpace: () =>
+      set((s) => {
+        const used = new Set(s.spaces.map((sp) => sp.id));
+        let n = 1;
+        while (used.has(`desktop-${n}`)) n++;
+        return { spaces: [...s.spaces, { id: `desktop-${n}`, kind: "desktop" }] };
+      }),
+
+    removeSpace: (id) =>
+      set((s) => {
+        const desktops = s.spaces.filter((sp) => sp.kind === "desktop");
+        const doomed = s.spaces.find((sp) => sp.id === id);
+        if (!doomed || (doomed.kind === "desktop" && desktops.length < 2)) return s;
+        if (doomed.kind === "full") {
+          // Closing a full-screen Space in Mission Control takes its window out of full screen.
+          const wins = s.wins.map((w) => (w.id === doomed.winId ? { ...w, fullscreen: false, space: s.desktop } : w));
+          return { wins, spaces: s.spaces.filter((sp) => sp !== doomed), space: s.space === id ? s.desktop : s.space };
+        }
+        // Its windows move to the first remaining desktop, as macOS does.
+        const heir = desktops.find((sp) => sp.id !== id)?.id ?? FIRST_SPACE;
+        const wins = s.wins.map((w) => (w.space === id ? { ...w, space: heir } : w));
+        const space = s.space === id ? heir : s.space;
+        return {
+          wins,
+          spaces: s.spaces.filter((sp) => sp.id !== id),
+          space,
+          desktop: s.desktop === id ? heir : s.desktop,
+        };
+      }),
+
+    switchSpace: (id) =>
+      set((s) => {
+        const target = s.spaces.find((sp) => sp.id === id);
+        if (!target) return s;
+        const focusedId = target.kind === "full" ? target.winId : topVisible(s.wins, id);
+        return { space: id, desktop: target.kind === "desktop" ? id : s.desktop, focusedId };
+      }),
+
+    stepSpace: (delta) => {
+      const { spaces, space } = get();
+      const at = spaces.findIndex((sp) => sp.id === space);
+      const next = spaces[Math.min(spaces.length - 1, Math.max(0, at + delta))];
+      if (next && next.id !== space) get().switchSpace(next.id);
+    },
+
+    moveToSpace: (winId, spaceId) => {
+      patch(winId, { space: spaceId });
+      if (get().focusedId === winId && spaceId !== get().space) set({ focusedId: topVisible(get().wins, get().space) });
+    },
 
     update: patch,
 
@@ -156,7 +286,7 @@ export const useWindows = create<WindowsState>()((set, get) => {
     hideOthers: (appId) =>
       set((s) => {
         const wins = s.wins.map((w) => (w.appId === appId ? w : { ...w, hidden: true }));
-        return { wins, focusedId: topVisible(wins) };
+        return { wins, focusedId: topVisible(wins, s.space) };
       }),
 
     showAll: () => set((s) => ({ wins: s.wins.map((w) => ({ ...w, hidden: false })) })),
@@ -171,7 +301,7 @@ export const useWindows = create<WindowsState>()((set, get) => {
             .map((w) => [w.id, ++z]),
         );
         const wins = s.wins.map((w) => (raised.has(w.id) ? { ...w, z: raised.get(w.id) ?? w.z, hidden: false } : w));
-        return { wins, topZ: z, focusedId: topVisible(wins) };
+        return { wins, topZ: z, focusedId: topVisible(wins, s.space) };
       }),
 
     cycle: (appId) => {

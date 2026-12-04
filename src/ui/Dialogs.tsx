@@ -12,7 +12,7 @@ function DialogView({ dialog, appId, centered }: { dialog: Dialog; appId: string
     return (
       <Sheet width={272} centered={centered} className="p-4">
         <AlertView
-          app={getApp(appId)}
+          app={getApp(dialog.options.iconApp ?? appId)}
           options={dialog.options}
           onDone={(result) => {
             dismiss(dialog.id);

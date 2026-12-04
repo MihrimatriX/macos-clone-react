@@ -1,6 +1,8 @@
 import { useEffect } from "react";
-import { EDIT_COMMANDS, getApp, menusFor } from "./apps";
+import { EDIT_COMMANDS, flattenMenu, getApp, menusFor } from "./apps";
 import { alert, hasSheet } from "./dialogs";
+import { powerOff } from "./power";
+import type { Tile } from "./screen";
 import { useSystem } from "./system";
 import { useUndo } from "./undo";
 import { activeAppId, sendCommand, useWindows } from "./windows";
@@ -109,7 +111,7 @@ function editText(el: HTMLElement, command: string) {
 function showShortcuts(appId: string) {
   const app = getApp(appId);
   const lines = menusFor(app).flatMap((menu) =>
-    menu.items.flatMap((item) => (item !== "sep" && item.shortcut ? [`${item.shortcut}  ${item.label}`] : [])),
+    flattenMenu(menu.items).flatMap((item) => (item.shortcut ? [`${item.shortcut}  ${item.label}`] : [])),
   );
   alert(null, { title: `${app.name} Keyboard Shortcuts`, message: lines.join("\n") });
 }
@@ -140,6 +142,8 @@ export function runCommand(command: string) {
   else if (command === "close") wm.requestClose(id);
   else if (command === "minimize") wm.minimize(id);
   else if (command === "zoom") wm.toggleMax(id);
+  else if (command === "fullscreen") wm.toggleFullscreen(id);
+  else if (command.startsWith("tile:")) wm.tile(id, command.slice(5) as Tile | "restore");
   else sendCommand(id, command);
 }
 
@@ -153,8 +157,17 @@ function onKeyDown(e: KeyboardEvent) {
   };
 
   if (matches(e, parseShortcut("⌃⌘Q"))) return run(() => system.setPhase("login"));
+  if (matches(e, parseShortcut("⇧⌘Q"))) return run(() => powerOff("logout"));
   if (matches(e, parseShortcut("⌘Space"))) return run(() => system.toggle("spotlight"));
+  if (key === "F3" && cmdHeld(e)) return run(() => system.setShowDesktop(!system.showDesktop));
+  if (key === "F11") return run(() => system.setShowDesktop(!system.showDesktop));
   if (key === "F3" || matches(e, parseShortcut("⌃↑"))) return run(() => system.toggle("mission"));
+  if (matches(e, parseShortcut("⌃↓"))) {
+    const appId = activeAppId(useWindows.getState());
+    return run(() => (system.overlay === "mission" ? system.closeOverlay() : system.showAppWindows(appId)));
+  }
+  if (matches(e, parseShortcut("⌃←")) || matches(e, parseShortcut("⌃→")))
+    return run(() => useWindows.getState().stepSpace(key === "←" ? -1 : 1));
   if (key === "Escape" && system.contextMenu) return run(system.closeContextMenu);
   if (key === "Escape" && system.overlay) return run(system.closeOverlay);
   if (key === "Tab" && cmdHeld(e)) {
@@ -171,8 +184,8 @@ function onKeyDown(e: KeyboardEvent) {
   // A window showing a sheet only answers the sheet; ⌘Q still quits.
   const blocked = focusedId !== null && hasSheet(focusedId);
   for (const menu of menusFor(getApp(activeAppId(useWindows.getState())))) {
-    for (const item of menu.items) {
-      if (item === "sep" || !item.shortcut || !matches(e, parseShortcut(item.shortcut))) continue;
+    for (const item of flattenMenu(menu.items)) {
+      if (!item.shortcut || !matches(e, parseShortcut(item.shortcut))) continue;
       // ⌘C, ⌘V, ⌘Z… in a text field are the browser's own: leave them native.
       if (editing && EDIT_COMMANDS.has(item.command)) return;
       if (blocked && item.command !== "quit") return e.preventDefault();

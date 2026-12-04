@@ -13,6 +13,42 @@ export interface DockSettings {
   autohide: boolean;
 }
 
+export type MinimizeEffect = "genie" | "scale";
+export type TitleBarAction = "zoom" | "fill" | "minimize" | "none";
+export type HotCorner = "tl" | "tr" | "bl" | "br";
+export type HotCornerAction =
+  | "none"
+  | "mission"
+  | "app-windows"
+  | "desktop"
+  | "notifications"
+  | "launchpad"
+  | "screensaver"
+  | "display-sleep"
+  | "lock";
+
+export const HOT_CORNER_ACTIONS: Record<HotCornerAction, string> = {
+  none: "-",
+  mission: "Mission Control",
+  "app-windows": "Application Windows",
+  desktop: "Desktop",
+  notifications: "Notification Center",
+  launchpad: "Launchpad",
+  screensaver: "Start Screen Saver",
+  "display-sleep": "Put Display to Sleep",
+  lock: "Lock Screen",
+};
+
+/** A window to bring back after Restart or Log Out with "Reopen windows" checked. */
+export interface SavedWindow {
+  appId: string;
+  props: Record<string, string | undefined>;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 interface SettingsData {
   appearance: Appearance;
   accent: string;
@@ -27,6 +63,15 @@ interface SettingsData {
   unpinned: string[];
   /** Apps opened right after login (Options → Open at Login). */
   loginItems: string[];
+  minimizeEffect: MinimizeEffect;
+  titleBarDoubleClick: TitleBarAction;
+  stageManager: boolean;
+  /** Sequoia tiling: dragging a window to a screen edge or corner tiles it. */
+  edgeTiling: boolean;
+  tileMargins: boolean;
+  hotCorners: Record<HotCorner, HotCornerAction>;
+  /** Windows to reopen at the next login. */
+  reopen: SavedWindow[];
 }
 
 interface SettingsState extends SettingsData {
@@ -48,6 +93,13 @@ const defaults: SettingsData = {
   bluetooth: true,
   unpinned: [],
   loginItems: [],
+  minimizeEffect: "genie",
+  titleBarDoubleClick: "zoom",
+  stageManager: false,
+  edgeTiling: true,
+  tileMargins: false,
+  hotCorners: { tl: "none", tr: "none", bl: "none", br: "none" },
+  reopen: [],
 };
 
 export const useSettings = create<SettingsState>()(

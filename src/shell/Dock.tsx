@@ -110,11 +110,28 @@ function appMenu(appId: string): MenuItem[] {
   const kept = !unpinned.includes(appId);
   const atLogin = loginItems.includes(appId);
   const toggle = (list: string[], inList: boolean) => (inList ? list.filter((id) => id !== appId) : [...list, appId]);
+  // With more than one desktop, Options → Assign To moves the app's windows to another Space.
+  const desktops = useWindows.getState().spaces.filter((sp) => sp.kind === "desktop");
+  const ownWins = wins.filter((w) => w.appId === appId && !w.fullscreen);
+  const assign: MenuItem[] =
+    desktops.length > 1 && ownWins.length
+      ? [
+          "sep",
+          ...desktops.map((sp, i) => ({
+            label: `Desktop ${i + 1}`,
+            checked: ownWins.every((w) => w.space === sp.id),
+            onSelect: () => {
+              for (const w of ownWins) useWindows.getState().moveToSpace(w.id, sp.id);
+            },
+          })),
+        ]
+      : [];
   const options: MenuItem = {
     label: "Options",
     items: [
       { label: "Keep in Dock", checked: kept, onSelect: () => set({ unpinned: toggle(unpinned, !kept) }) },
       { label: "Open at Login", checked: atLogin, onSelect: () => set({ loginItems: toggle(loginItems, atLogin) }) },
+      ...assign,
       "sep",
       { label: "Show in Finder", onSelect: () => open("finder", { dirId: APPLICATIONS }) },
     ],
@@ -157,11 +174,14 @@ export function Dock() {
     left: "inset-y-0 left-0 w-1.5",
     right: "inset-y-0 right-0 w-1.5",
   }[dock.position];
-  const isHidden = dock.autohide && !revealed;
+  // Full-screen Spaces hide the Dock the same way autohide does.
+  const fullscreen = useWindows((s) => s.spaces.find((sp) => sp.id === s.space)?.kind === "full");
+  const autohide = dock.autohide || fullscreen;
+  const isHidden = autohide && !revealed;
 
   return (
     <>
-      {dock.autohide && <div className={`fixed z-[999] ${hotZone}`} onMouseEnter={() => setRevealed(true)} />}
+      {autohide && <div className={`fixed z-[999] ${hotZone}`} onMouseEnter={() => setRevealed(true)} />}
       <nav
         aria-label="Dock"
         className={`glass fixed z-[999] flex gap-1.5 rounded-[30px] p-[7px] transition-transform duration-300 ${place} ${

@@ -4,6 +4,7 @@ import { activateApp } from "../os/hotkeys";
 import { useIsDark, useSettings } from "../os/settings";
 import { useSystem } from "../os/system";
 import { WALLPAPERS } from "../os/wallpapers";
+import { useWindows } from "../os/windows";
 import { Avatar } from "../ui/Avatar";
 
 export function Login() {
@@ -35,7 +36,15 @@ export function Login() {
           onSubmit={(e) => {
             e.preventDefault();
             setPhase("desktop");
-            for (const appId of useSettings.getState().loginItems) activateApp(appId);
+            const { loginItems, reopen, set } = useSettings.getState();
+            // Windows saved by Restart / Log Out with "Reopen windows" come back where they were.
+            const wm = useWindows.getState();
+            for (const saved of reopen) {
+              const id = wm.open(saved.appId, saved.props);
+              wm.update(id, { x: saved.x, y: saved.y, w: saved.w, h: saved.h });
+            }
+            if (reopen.length) set({ reopen: [] });
+            for (const appId of loginItems) activateApp(appId);
           }}
         >
           <Avatar size={72} />

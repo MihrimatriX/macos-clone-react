@@ -9,20 +9,15 @@ import {
   WifiOff,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { type AppDef, getApp, type MenuEntry, menusFor } from "../os/apps";
+import { type AppDef, flattenMenu, getApp, type MenuEntry, menusFor } from "../os/apps";
 import { runCommand } from "../os/hotkeys";
+import { powerOff } from "../os/power";
 import { useSettings } from "../os/settings";
-import { type Phase, useSystem } from "../os/system";
+import { useSystem } from "../os/system";
 import { useUndo } from "../os/undo";
 import { activeAppId, useWindows } from "../os/windows";
 import { Logo } from "../ui/AppIcons";
 import { type MenuItem, MenuList } from "../ui/Menu";
-
-/** Ends the session: windows close without prompting, then the machine moves to the given phase. */
-function powerOff(phase: Phase) {
-  useWindows.setState({ wins: [], focusedId: null });
-  useSystem.getState().setPhase(phase);
-}
 
 const systemMenu: MenuItem[] = [
   { label: "About This Mac", onSelect: () => runCommand("about") },
@@ -30,16 +25,17 @@ const systemMenu: MenuItem[] = [
   { label: "System Settings…", onSelect: () => runCommand("settings") },
   "sep",
   { label: "Sleep", onSelect: () => useSystem.getState().setPhase("sleep") },
-  { label: "Restart…", onSelect: () => powerOff("boot") },
-  { label: "Shut Down…", onSelect: () => powerOff("off") },
+  { label: "Restart…", onSelect: () => powerOff("restart") },
+  { label: "Shut Down…", onSelect: () => powerOff("shutdown") },
   "sep",
   { label: "Lock Screen", shortcut: "⌃⌘Q", onSelect: () => useSystem.getState().setPhase("login") },
-  { label: "Log Out…", onSelect: () => powerOff("login") },
+  { label: "Log Out…", shortcut: "⇧⌘Q", onSelect: () => powerOff("logout") },
 ];
 
 /** Finder's Undo and Redo items name the action they would reverse, as NSUndoManager does. */
 function toItem(entry: MenuEntry, app: AppDef): MenuItem {
   if (entry === "sep") return entry;
+  if (entry.items) return { label: entry.label, items: entry.items.map((sub) => toItem(sub, app)) };
   const item = { label: entry.label, shortcut: entry.shortcut, onSelect: () => runCommand(entry.command) };
   if (app.id !== "finder" || (entry.command !== "undo" && entry.command !== "redo")) return item;
   const { past, future } = useUndo.getState();
@@ -56,8 +52,8 @@ function HelpMenu({ app, onClose }: { app: AppDef; onClose: () => void }) {
     ? menusFor(app)
         .filter((m) => m.title !== "Help")
         .flatMap((m) =>
-          m.items.flatMap((item) =>
-            item !== "sep" && item.label.toLowerCase().includes(needle) ? [{ menu: m.title, item }] : [],
+          flattenMenu(m.items).flatMap((item) =>
+            item.label.toLowerCase().includes(needle) ? [{ menu: m.title, item }] : [],
           ),
         )
         .slice(0, 8)
@@ -197,6 +193,10 @@ export function MenuBar() {
   const battery = useBattery();
   const clock = useClock();
   const [open, setOpen] = useState<number | null>(null);
+  // Over a full-screen Space the menu bar hides until the pointer touches the top edge.
+  const fullscreen = useWindows((s) => s.spaces.find((sp) => sp.id === s.space)?.kind === "full");
+  const [revealed, setRevealed] = useState(false);
+  const tucked = fullscreen && !revealed && open === null;
 
   const menus = [
     { name: "System menu", title: <Logo size={16} />, items: systemMenu },
@@ -215,10 +215,15 @@ export function MenuBar() {
   return (
     <>
       {open !== null && <div className="fixed inset-0 z-[1000]" onMouseDown={() => setOpen(null)} />}
+      {fullscreen && <div className="fixed inset-x-0 top-0 z-[1002] h-1" onMouseEnter={() => setRevealed(true)} />}
       <header
         // Tahoe draws the menu bar with no backing at all; a faint halo keeps text legible on busy wallpapers.
-        className="fixed inset-x-0 top-0 z-[1001] flex h-8 items-center px-2.5 font-medium text-[13px] text-black/85 [text-shadow:0_0_6px_rgb(255_255_255/0.45)] dark:text-white dark:[text-shadow:0_1px_3px_rgb(0_0_0/0.4)] [&_svg]:shrink-0"
+        // Over full-screen apps it gets a frosted backing, since it slides down over content.
+        className={`fixed inset-x-0 top-0 z-[1001] flex h-8 items-center px-2.5 font-medium text-[13px] text-black/85 transition-transform duration-200 [text-shadow:0_0_6px_rgb(255_255_255/0.45)] dark:text-white dark:[text-shadow:0_1px_3px_rgb(0_0_0/0.4)] [&_svg]:shrink-0 ${
+          fullscreen ? "glass-thick rounded-none" : ""
+        } ${tucked ? "-translate-y-full" : ""}`}
         onKeyDown={onKeyDown}
+        onMouseLeave={() => setRevealed(false)}
       >
         {menus.map((menu, i) => (
           <div key={menu.name} className="relative" onMouseEnter={() => open !== null && setOpen(i)}>

@@ -11,6 +11,7 @@ import { ContextMenu } from "./shell/ContextMenu";
 import { ControlCenter } from "./shell/ControlCenter";
 import { Desktop } from "./shell/Desktop";
 import { Dock } from "./shell/Dock";
+import { HotCorners, ScreenSaver } from "./shell/HotCorners";
 import { Launchpad } from "./shell/Launchpad";
 import { Login } from "./shell/Login";
 import { MenuBar } from "./shell/MenuBar";
@@ -34,19 +35,49 @@ function Notch() {
   );
 }
 
+/**
+ * Lays out every window at once: which Space it is on relative to the one showing, its cell in the
+ * Mission Control grid, and its card in the Stage Manager strip.
+ */
 function WindowLayer() {
-  const ids = useWindows(useShallow((s) => s.wins.map((w) => w.id)));
-  const expose = useSystem((s) => s.expose);
-  const visible = useWindows(
-    useShallow((s) =>
-      s.wins.filter((w) => !w.minimized && !w.hidden && (!expose || w.appId === expose)).map((w) => w.id),
-    ),
+  const wins = useWindows(
+    useShallow((s) => s.wins.map((w) => `${w.id}|${w.appId}|${w.space}|${w.z}|${w.minimized}|${w.hidden ?? false}`)),
   );
+  const spaces = useWindows((s) => s.spaces);
+  const space = useWindows((s) => s.space);
+  const focusedId = useWindows((s) => s.focusedId);
+  const expose = useSystem((s) => s.expose);
+  const stage = useSettings((s) => s.stageManager);
+  const order = spaces.map((sp) => sp.id);
+
+  const parsed = wins.map((key) => {
+    const [id = "", appId = "", winSpace = "", z = "0", minimized, hidden] = key.split("|");
+    return { id, appId, space: winSpace, z: Number(z), shown: minimized !== "true" && hidden !== "true" };
+  });
+  const here = parsed.filter((w) => w.shown && w.space === space);
+  const missionIds = here.filter((w) => !expose || w.appId === expose).map((w) => w.id);
+  // Stage Manager: the focused app is on stage, the others are listed by how recently they were used.
+  const stageApp = here.find((w) => w.id === focusedId)?.appId ?? [...here].sort((a, b) => b.z - a.z)[0]?.appId;
+  const stripApps = [...new Set([...here].sort((a, b) => b.z - a.z).map((w) => w.appId))].filter((a) => a !== stageApp);
+
   return (
     <div className="pointer-events-none absolute inset-0 z-10">
-      {ids.map((id) => (
-        <Window key={id} id={id} missionIndex={visible.indexOf(id)} missionCount={visible.length} />
-      ))}
+      {parsed.map((w) => {
+        const missionIndex = missionIds.indexOf(w.id);
+        const slot = stripApps.indexOf(w.appId);
+        const depth = here.filter((o) => o.appId === w.appId && o.z > w.z).length;
+        return (
+          <Window
+            key={w.id}
+            id={w.id}
+            layout={{
+              mission: missionIndex < 0 ? null : { index: missionIndex, count: missionIds.length },
+              strip: stage && slot >= 0 && slot < 6 && w.space === space ? { slot, depth } : null,
+              spaceOffset: order.indexOf(w.space) - order.indexOf(space),
+            }}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -75,6 +106,8 @@ function Session() {
       <Toasts />
       <AppSwitcher />
       <QuickLook />
+      <HotCorners />
+      <ScreenSaver />
       <ScreenDialogs />
       <ContextMenu />
     </>

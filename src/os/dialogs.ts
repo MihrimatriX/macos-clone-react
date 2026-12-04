@@ -19,8 +19,12 @@ export interface AlertOptions {
   buttons?: AlertButton[];
   /** Adds a "Do not ask again"-style checkbox; its state is reported in the result. */
   suppression?: string;
+  /** Initial state of the suppression checkbox. */
+  suppressionChecked?: boolean;
   /** Shows the yellow caution badge used for destructive questions. */
   caution?: boolean;
+  /** App whose icon the alert shows; defaults to the owning or active app. */
+  iconApp?: string;
 }
 
 export interface AlertResult {

@@ -21,6 +21,8 @@ export interface MenuCommand {
   command: string;
   /** Display form like "⇧⌘N"; hotkeys.ts parses the same string, so menus and shortcuts never drift apart. */
   shortcut?: string;
+  /** Makes this a submenu; `command` is then unused. */
+  items?: MenuEntry[];
 }
 export type MenuEntry = MenuCommand | "sep";
 export interface MenuDef {
@@ -377,6 +379,10 @@ export function appsForMime(mime: string) {
   return APPS.filter((a) => !a.hidden && (opens(a, mime) || (a.id === "textedit" && textual)));
 }
 
+/** Every command in a menu tree, submenus included. */
+export const flattenMenu = (items: MenuEntry[]): MenuCommand[] =>
+  items.flatMap((item) => (item === "sep" ? [] : item.items ? flattenMenu(item.items) : [item]));
+
 /** Commands that act on text when a text field has focus, and go to the window otherwise. */
 export const EDIT_COMMANDS = new Set(["undo", "redo", "cut", "copy", "paste", "select-all"]);
 
@@ -424,6 +430,28 @@ export function menusFor(app: AppDef): MenuDef[] {
       items: [
         { label: "Minimize", command: "minimize", shortcut: "⌘M" },
         { label: "Zoom", command: "zoom" },
+        { label: "Fill", command: "tile:fill" },
+        { label: "Center", command: "tile:center" },
+        "sep",
+        {
+          label: "Move & Resize",
+          command: "",
+          items: [
+            { label: "Left", command: "tile:left" },
+            { label: "Right", command: "tile:right" },
+            { label: "Top", command: "tile:top" },
+            { label: "Bottom", command: "tile:bottom" },
+            "sep",
+            { label: "Top Left", command: "tile:tl" },
+            { label: "Top Right", command: "tile:tr" },
+            { label: "Bottom Left", command: "tile:bl" },
+            { label: "Bottom Right", command: "tile:br" },
+            "sep",
+            { label: "Return to Previous Size", command: "tile:restore" },
+          ],
+        },
+        { label: "Full Screen", command: "fullscreen", shortcut: "⌃⌘F" },
+        "sep",
         { label: "Cycle Through Windows", command: "cycle", shortcut: "⌘`" },
         "sep",
         { label: "Close Window", command: "close", shortcut: "⌘W" },
