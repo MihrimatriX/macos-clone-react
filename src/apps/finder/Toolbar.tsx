@@ -1,7 +1,8 @@
-import { ChevronLeft, ChevronRight, LayoutGrid, List, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Columns3, GalleryHorizontal, LayoutGrid, List, Search } from "lucide-react";
 import { HOME, TRASH, useFs } from "../../os/fs";
 import { NodeGlyph } from "../../ui/FileIcon";
 import { Segmented } from "../../ui/Segmented";
+import type { ViewMode } from "./FileView";
 
 interface Props {
   dir: string;
@@ -9,13 +10,15 @@ interface Props {
   canBack: boolean;
   canForward: boolean;
   onStep: (delta: number) => void;
-  view: "icons" | "list";
-  onView: (view: "icons" | "list") => void;
+  view: ViewMode;
+  onView: (view: ViewMode) => void;
   query: string;
   onQuery: (query: string) => void;
+  onEmptyTrash: () => void;
 }
 
-export function Toolbar({ dir, title, canBack, canForward, onStep, view, onView, query, onQuery }: Props) {
+export function Toolbar(props: Props) {
+  const { dir, title, canBack, canForward, onStep, view, onView, query, onQuery } = props;
   return (
     <div className="titlebar toolbar">
       <div className="pill">
@@ -28,7 +31,7 @@ export function Toolbar({ dir, title, canBack, canForward, onStep, view, onView,
       </div>
       <h1 className="ml-1 min-w-0 flex-1 truncate font-bold text-[15px]">{title}</h1>
       {dir === TRASH && (
-        <button type="button" className="btn" onClick={useFs.getState().emptyTrash}>
+        <button type="button" className="btn" onClick={props.onEmptyTrash}>
           Empty
         </button>
       )}
@@ -38,6 +41,8 @@ export function Toolbar({ dir, title, canBack, canForward, onStep, view, onView,
         options={[
           { value: "icons", label: <LayoutGrid />, title: "Icon view" },
           { value: "list", label: <List />, title: "List view" },
+          { value: "columns", label: <Columns3 />, title: "Column view" },
+          { value: "gallery", label: <GalleryHorizontal />, title: "Gallery view" },
         ]}
       />
       <label className="search-field ml-1 w-44">

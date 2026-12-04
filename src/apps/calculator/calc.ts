@@ -9,9 +9,11 @@ export interface CalcState {
   op: Op | null;
   /** The next digit starts a new number instead of appending. */
   fresh: boolean;
+  /** The m+ / m− register. */
+  memory: number;
+  /** Trigonometry in radians instead of degrees. */
+  rad: boolean;
 }
-
-const rad = (deg: number) => (deg * Math.PI) / 180;
 
 function factorial(n: number) {
   if (!Number.isInteger(n) || n < 0 || n > 170) return Number.NaN;
@@ -20,8 +22,8 @@ function factorial(n: number) {
   return result;
 }
 
-/** Unary scientific functions; trigonometry works in degrees like the macOS default. */
-export const FUNCTIONS: Record<string, (x: number) => number> = {
+/** Unary scientific functions; trigonometry works in degrees (the macOS default) unless Rad is on. */
+export const FUNCTIONS: Record<string, (x: number, radians: boolean) => number> = {
   "x²": (x) => x ** 2,
   "x³": (x) => x ** 3,
   eˣ: Math.exp,
@@ -32,9 +34,12 @@ export const FUNCTIONS: Record<string, (x: number) => number> = {
   ln: Math.log,
   log: Math.log10,
   "x!": factorial,
-  sin: (x) => Math.sin(rad(x)),
-  cos: (x) => Math.cos(rad(x)),
-  tan: (x) => Math.tan(rad(x)),
+  sin: (x, r) => Math.sin(r ? x : (x * Math.PI) / 180),
+  cos: (x, r) => Math.cos(r ? x : (x * Math.PI) / 180),
+  tan: (x, r) => Math.tan(r ? x : (x * Math.PI) / 180),
+  "sin⁻¹": (x, r) => Math.asin(x) * (r ? 1 : 180 / Math.PI),
+  "cos⁻¹": (x, r) => Math.acos(x) * (r ? 1 : 180 / Math.PI),
+  "tan⁻¹": (x, r) => Math.atan(x) * (r ? 1 : 180 / Math.PI),
   sinh: Math.sinh,
   cosh: Math.cosh,
   tanh: Math.tanh,
@@ -46,13 +51,17 @@ export type Input =
   | { type: "op"; op: Op }
   | { type: "equals" }
   | { type: "clear" }
+  | { type: "clearEntry" }
+  | { type: "memory"; action: "mc" | "m+" | "m−" | "mr" }
+  | { type: "angle" }
+  | { type: "random" }
   | { type: "back" }
   | { type: "sign" }
   | { type: "percent" }
   | { type: "fn"; name: string }
   | { type: "value"; value: number };
 
-export const initial: CalcState = { display: "0", acc: null, op: null, fresh: true };
+export const initial: CalcState = { display: "0", acc: null, op: null, fresh: true, memory: 0, rad: false };
 
 function apply(a: number, b: number, op: Op) {
   if (op === "+") return a + b;
@@ -78,14 +87,26 @@ export function press(s: CalcState, input: Input): CalcState {
     case "op":
       if (s.op && s.acc !== null && !s.fresh) {
         const result = apply(s.acc, value, s.op);
-        return { display: format(result), acc: result, op: input.op, fresh: true };
+        return { ...s, display: format(result), acc: result, op: input.op, fresh: true };
       }
       return { ...s, acc: value, op: input.op, fresh: true };
     case "equals":
       if (!s.op || s.acc === null) return { ...s, fresh: true };
-      return { display: format(apply(s.acc, value, s.op)), acc: null, op: null, fresh: true };
+      return { ...s, display: format(apply(s.acc, value, s.op)), acc: null, op: null, fresh: true };
     case "clear":
-      return initial;
+      // AC keeps the memory register and angle mode, as on the Mac.
+      return { ...initial, memory: s.memory, rad: s.rad };
+    case "clearEntry":
+      return { ...s, display: "0", fresh: true };
+    case "memory":
+      if (input.action === "mc") return { ...s, memory: 0 };
+      if (input.action === "m+") return { ...s, memory: s.memory + value, fresh: true };
+      if (input.action === "m−") return { ...s, memory: s.memory - value, fresh: true };
+      return { ...s, display: format(s.memory), fresh: true };
+    case "angle":
+      return { ...s, rad: !s.rad };
+    case "random":
+      return { ...s, display: format(Math.random()), fresh: true };
     case "back":
       if (s.fresh) return s;
       return { ...s, display: s.display.length > 1 ? s.display.slice(0, -1) : "0" };
@@ -94,7 +115,7 @@ export function press(s: CalcState, input: Input): CalcState {
     case "percent":
       return { ...s, display: format(value / 100), fresh: true };
     case "fn":
-      return { ...s, display: format(FUNCTIONS[input.name]?.(value) ?? value), fresh: true };
+      return { ...s, display: format(FUNCTIONS[input.name]?.(value, s.rad) ?? value), fresh: true };
     case "value":
       return { ...s, display: format(input.value), fresh: true };
   }
@@ -112,3 +133,10 @@ export function inputForKey(key: string): Input | null {
   if (key === "%") return { type: "percent" };
   return null;
 }
+
+/** The AC key reads C while there is an entry to clear, as on the Mac. */
+export const clearLabel = (s: CalcState) => (!s.fresh && s.display !== "0" ? "C" : "AC");
+
+/** "12 × 3" for the history list, or null when = has nothing to do. */
+export const pendingExpression = (s: CalcState) =>
+  s.op && s.acc !== null ? `${format(s.acc)} ${s.op} ${s.display}` : null;

@@ -1,8 +1,10 @@
-import { ChevronLeft, ChevronRight, Play, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, PenTool, Play, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { AppProps } from "../os/apps";
+import { openPanel } from "../os/dialogs";
 import { children, fileUrl, findChild, HOME, useFs } from "../os/fs";
 import { useCommand, useWindows } from "../os/windows";
+import { flatten, intrinsicSize, MarkupBar, MarkupLayer, type Shape, type Tool } from "./preview/Markup";
 
 const SLIDE_MS = 3000;
 
@@ -31,10 +33,41 @@ export default function Preview({ win }: AppProps) {
   const stage = useRef<HTMLDivElement>(null);
   const image = images[index] ?? images[0];
   const update = useWindows((s) => s.update);
+  const [markup, setMarkup] = useState(false);
+  const [shapes, setShapes] = useState<Shape[]>([]);
+  const [tool, setTool] = useState<Tool>("pen");
+  const [color, setColor] = useState("#ff3b30");
+  const [weight, setWeight] = useState(4);
+  const hasImage = images.length > 0;
+  const [fit, setFit] = useState({ w: 0, h: 0 });
+  const [natural, setNatural] = useState({ w: 0, h: 0 });
+
+  // The image fits the stage; its markup layer is sized to the image, so the limit is set in pixels.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the stage only exists once there is an image
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setFit({ w: el.clientWidth - 48, h: el.clientHeight - 48 }));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasImage]);
 
   useEffect(() => update(win.id, { title: image?.name ?? "Preview" }), [update, win.id, image?.name]);
 
+  /** Burns the markup into the file: SVGs stay SVG (the original is embedded), other images become PNG. */
+  const saveMarkup = async () => {
+    if (!image || !natural.w || !shapes.length) return;
+    const content = await flatten(image, natural, shapes);
+    useFs.getState().write(image.id, content);
+    setShapes([]);
+  };
+  const toggleMarkup = () => {
+    if (markup) saveMarkup();
+    setMarkup(!markup);
+  };
+
   const go = (delta: number) => {
+    if (shapes.length) saveMarkup();
     setIndex((i) => (i + delta + images.length) % images.length);
     setZoom(1);
     setRotation(0);
@@ -65,10 +98,35 @@ export default function Preview({ win }: AppProps) {
     "rotate-left": () => setRotation((r) => r - 90),
     "rotate-right": () => setRotation((r) => r + 90),
     slideshow: startSlideshow,
+    markup: toggleMarkup,
+    save: saveMarkup,
+    undo: () => setShapes((list) => list.slice(0, -1)),
     previous: () => go(-1),
     next: () => go(1),
+    open: async () => {
+      const [id] = (await openPanel(win.id, { types: ["image/"], dirId: folder })) ?? [];
+      if (!id) return;
+      const siblings = children(useFs.getState().nodes, useFs.getState().nodes[id]?.parentId ?? folder).filter((n) =>
+        n.mime.startsWith("image/"),
+      );
+      update(win.id, { props: { ...win.props, fileId: id } });
+      setIndex(
+        Math.max(
+          0,
+          siblings.findIndex((n) => n.id === id),
+        ),
+      );
+      setZoom(1);
+      setRotation(0);
+    },
   };
   useCommand(win.id, (command) => commands[command]?.());
+
+  // Fit inside the stage; bitmaps are never enlarged past their real size, drawings (SVG) are.
+  const fitScale = natural.w
+    ? Math.min(fit.w / natural.w, fit.h / natural.h, image?.mime === "image/svg+xml" ? Infinity : 1)
+    : 0;
+  const shown = { w: Math.round(natural.w * fitScale), h: Math.round(natural.h * fitScale) };
 
   if (!image)
     return (
@@ -123,7 +181,30 @@ export default function Preview({ win }: AppProps) {
           <ToolButton label="Slideshow" onClick={startSlideshow}>
             <Play />
           </ToolButton>
+          <button
+            type="button"
+            aria-label="Markup"
+            aria-pressed={markup}
+            title="Show Markup Toolbar"
+            className={`tool ${markup ? "bg-selected text-accent" : ""}`}
+            onClick={toggleMarkup}
+          >
+            <PenTool />
+          </button>
         </div>
+        {markup && (
+          <MarkupBar
+            tool={tool}
+            color={color}
+            weight={weight}
+            canUndo={shapes.length > 0}
+            onTool={setTool}
+            onColor={setColor}
+            onWeight={setWeight}
+            onUndo={() => setShapes((list) => list.slice(0, -1))}
+            onDone={toggleMarkup}
+          />
+        )}
         <div
           ref={stage}
           role="img"
@@ -135,13 +216,30 @@ export default function Preview({ win }: AppProps) {
             if (e.key === "ArrowRight") go(1);
           }}
         >
-          <img
-            src={fileUrl(image)}
-            alt={image.name}
-            draggable={false}
-            className="max-h-full max-w-full shadow-[0_4px_20px_rgb(0_0_0/0.25)] transition-transform duration-300 ease-out"
+          <span
+            className="relative inline-block transition-transform duration-300 ease-out"
             style={{ transform: `scale(${zoom}) rotate(${rotation}deg)` }}
-          />
+          >
+            <img
+              src={fileUrl(image)}
+              alt={image.name}
+              draggable={false}
+              className="block max-w-none shadow-[0_4px_20px_rgb(0_0_0/0.25)]"
+              style={{ width: shown.w || undefined, height: shown.h || undefined }}
+              onLoad={(e) => setNatural(intrinsicSize(image, e.currentTarget))}
+            />
+            <MarkupLayer
+              size={natural}
+              shownWidth={shown.w}
+              active={markup}
+              shapes={shapes}
+              tool={tool}
+              color={color}
+              weight={weight}
+              onAdd={(shape) => setShapes((list) => [...list, shape])}
+              onChange={(i, shape) => setShapes((list) => list.map((s, j) => (j === i ? shape : s)))}
+            />
+          </span>
           <div className="absolute bottom-4 flex gap-1 rounded-full bg-black/45 p-1 text-white opacity-0 backdrop-blur transition-opacity group-hover:opacity-100 focus-within:opacity-100 [&_button]:rounded-full [&_button]:p-1.5 [&_button:hover]:bg-white/20">
             <button type="button" aria-label="Previous image" onClick={() => go(-1)}>
               <ChevronLeft size={16} />

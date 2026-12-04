@@ -1,4 +1,17 @@
-import { Bluetooth, type LucideIcon, Moon, Music, Pause, Play, SkipForward, Sun, Volume2, Wifi } from "lucide-react";
+import {
+  BellOff,
+  Bluetooth,
+  GalleryVerticalEnd,
+  type LucideIcon,
+  Moon,
+  Music,
+  Pause,
+  Play,
+  SkipForward,
+  Sun,
+  Volume2,
+  Wifi,
+} from "lucide-react";
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { useFs } from "../os/fs";
@@ -65,6 +78,8 @@ function SliderTile({
 function Panel() {
   const wifi = useSettings((s) => s.wifi);
   const bluetooth = useSettings((s) => s.bluetooth);
+  const stage = useSettings((s) => s.stageManager);
+  const focus = useSettings((s) => s.focus);
   const brightness = useSettings((s) => s.brightness);
   const set = useSettings((s) => s.set);
   const dark = useIsDark();
@@ -85,13 +100,20 @@ function Panel() {
         <Tile className="flex flex-col gap-3">
           <Toggle label="Wi-Fi" icon={Wifi} on={wifi} onClick={() => set({ wifi: !wifi })} />
           <Toggle label="Bluetooth" icon={Bluetooth} on={bluetooth} onClick={() => set({ bluetooth: !bluetooth })} />
+          <Toggle label="Focus" icon={BellOff} on={focus} onClick={() => set({ focus: !focus })} />
         </Tile>
-        <Tile className="flex items-center">
+        <Tile className="flex flex-col justify-center gap-3">
           <Toggle
             label="Dark Mode"
             icon={Moon}
             on={dark}
             onClick={() => set({ appearance: dark ? "light" : "dark" })}
+          />
+          <Toggle
+            label="Stage Manager"
+            icon={GalleryVerticalEnd}
+            on={stage}
+            onClick={() => set({ stageManager: !stage })}
           />
         </Tile>
       </div>

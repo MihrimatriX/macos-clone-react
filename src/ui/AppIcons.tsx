@@ -7,9 +7,9 @@ import { type ReactNode, useId } from "react";
  */
 
 /** useId output contains ":" which breaks url(#…) references. */
-const useUid = () => useId().replace(/[^\w]/g, "");
+export const useUid = () => useId().replace(/[^\w]/g, "");
 
-function Svg({ children }: { children: ReactNode }) {
+export function Svg({ children }: { children: ReactNode }) {
   return (
     <svg viewBox="0 0 100 100" className="size-full" aria-hidden="true">
       {children}
@@ -17,7 +17,7 @@ function Svg({ children }: { children: ReactNode }) {
   );
 }
 
-function Fill({ id, from, to }: { id: string; from: string; to: string }) {
+export function Fill({ id, from, to }: { id: string; from: string; to: string }) {
   return (
     <linearGradient id={id} x2="0" y2="1">
       <stop offset="0" stopColor={from} />

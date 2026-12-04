@@ -1,6 +1,10 @@
 import { useEffect } from "react";
-import { getApp, menusFor } from "./apps";
+import { EDIT_COMMANDS, flattenMenu, getApp, menusFor } from "./apps";
+import { alert, hasSheet } from "./dialogs";
+import { powerOff } from "./power";
+import type { Tile } from "./screen";
 import { useSystem } from "./system";
+import { useUndo } from "./undo";
 import { activeAppId, sendCommand, useWindows } from "./windows";
 
 const isMac = typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
@@ -66,24 +70,82 @@ export function activateApp(appId: string) {
   else useWindows.getState().open(appId);
 }
 
+const isEditable = (el: EventTarget | null): el is HTMLElement =>
+  el instanceof HTMLElement &&
+  (el.isContentEditable ||
+    el.tagName === "TEXTAREA" ||
+    (el instanceof HTMLInputElement && !["checkbox", "radio", "range", "button", "submit", "file"].includes(el.type)));
+
+/**
+ * The text field that had focus before a menu took it. Choosing Edit → Copy from the menu bar moves focus
+ * into the menu, so edit commands chosen there act on this field, the way AppKit's first responder works.
+ */
+let lastEditable: HTMLElement | null = null;
+const onFocusIn = (e: FocusEvent) => {
+  if (isEditable(e.target)) lastEditable = e.target;
+  else if (e.target instanceof HTMLElement && !e.target.closest("[role=menu]")) lastEditable = null;
+};
+
+/** The remembered text field, if it still exists inside the focused window (or on screen with no window). */
+function editTarget(winId: string | null) {
+  if (!lastEditable?.isConnected) return null;
+  const owner = lastEditable.closest("[data-win]")?.getAttribute("data-win") ?? null;
+  return owner === winId ? lastEditable : null;
+}
+
+function editText(el: HTMLElement, command: string) {
+  el.focus();
+  if (command === "paste") {
+    navigator.clipboard
+      ?.readText()
+      .then((text) => document.execCommand("insertText", false, text))
+      .catch(() => undefined);
+  } else if (command === "select-all" && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
+    el.select();
+  } else {
+    document.execCommand(command === "select-all" ? "selectAll" : command);
+  }
+}
+
+/** Every shortcut in the app's menus, for the Help menu's shortcut sheet. */
+function showShortcuts(appId: string) {
+  const app = getApp(appId);
+  const lines = menusFor(app).flatMap((menu) =>
+    flattenMenu(menu.items).flatMap((item) => (item.shortcut ? [`${item.shortcut}  ${item.label}`] : [])),
+  );
+  alert(null, { title: `${app.name} Keyboard Shortcuts`, message: lines.join("\n") });
+}
+
 export function runCommand(command: string) {
   const wm = useWindows.getState();
   const appId = activeAppId(wm);
   const id = wm.focusedId;
+  const field = EDIT_COMMANDS.has(command) ? editTarget(id) : null;
+  if (field) return editText(field, command);
   if (command === "about") wm.open("about");
+  else if (command === "about-app")
+    alert(null, { title: getApp(appId).name, message: "Version 26.0\nmacOS Web · Drawn in code, no Apple assets." });
   else if (command === "settings") wm.open("settings");
+  else if (command === "help") showShortcuts(appId);
   else if (command === "new-window") wm.open(appId);
   else if (command === "quit") wm.quit(appId);
+  else if (command === "hide") wm.hide(appId);
+  else if (command === "hide-others") wm.hideOthers(appId);
+  else if (command === "show-all") wm.showAll();
+  else if (command === "bring-all") wm.bringAllToFront(appId);
   else if (command === "cycle") wm.cycle(appId);
-  else if (!id) return;
+  // Finder keeps one undo stack for every window and the Desktop.
+  else if (appId === "finder" && command === "undo") useUndo.getState().undo();
+  else if (appId === "finder" && command === "redo") useUndo.getState().redo();
+  // With no window focused, Finder's menus act on the Desktop.
+  else if (!id) sendCommand("desktop", command);
   else if (command === "close") wm.requestClose(id);
   else if (command === "minimize") wm.minimize(id);
   else if (command === "zoom") wm.toggleMax(id);
+  else if (command === "fullscreen") wm.toggleFullscreen(id);
+  else if (command.startsWith("tile:")) wm.tile(id, command.slice(5) as Tile | "restore");
   else sendCommand(id, command);
 }
-
-const isEditable = (el: EventTarget | null) =>
-  el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA"].includes(el.tagName));
 
 function onKeyDown(e: KeyboardEvent) {
   const system = useSystem.getState();
@@ -95,8 +157,17 @@ function onKeyDown(e: KeyboardEvent) {
   };
 
   if (matches(e, parseShortcut("⌃⌘Q"))) return run(() => system.setPhase("login"));
+  if (matches(e, parseShortcut("⇧⌘Q"))) return run(() => powerOff("logout"));
   if (matches(e, parseShortcut("⌘Space"))) return run(() => system.toggle("spotlight"));
+  if (key === "F3" && cmdHeld(e)) return run(() => system.setShowDesktop(!system.showDesktop));
+  if (key === "F11") return run(() => system.setShowDesktop(!system.showDesktop));
   if (key === "F3" || matches(e, parseShortcut("⌃↑"))) return run(() => system.toggle("mission"));
+  if (matches(e, parseShortcut("⌃↓"))) {
+    const appId = activeAppId(useWindows.getState());
+    return run(() => (system.overlay === "mission" ? system.closeOverlay() : system.showAppWindows(appId)));
+  }
+  if (matches(e, parseShortcut("⌃←")) || matches(e, parseShortcut("⌃→")))
+    return run(() => useWindows.getState().stepSpace(key === "←" ? -1 : 1));
   if (key === "Escape" && system.contextMenu) return run(system.closeContextMenu);
   if (key === "Escape" && system.overlay) return run(system.closeOverlay);
   if (key === "Tab" && cmdHeld(e)) {
@@ -107,11 +178,18 @@ function onKeyDown(e: KeyboardEvent) {
   }
 
   // Text fields own unmodified keys plus Backspace and arrows even with modifiers (word deletion, caret movement).
-  if (isEditable(e.target) && (["⌫", "←", "→", "↑", "↓"].includes(key) || !(cmdHeld(e) || ctrlHeld(e)))) return;
+  const editing = isEditable(e.target);
+  if (editing && (["⌫", "←", "→", "↑", "↓"].includes(key) || !(cmdHeld(e) || ctrlHeld(e)))) return;
+  const { focusedId } = useWindows.getState();
+  // A window showing a sheet only answers the sheet; ⌘Q still quits.
+  const blocked = focusedId !== null && hasSheet(focusedId);
   for (const menu of menusFor(getApp(activeAppId(useWindows.getState())))) {
-    for (const item of menu.items) {
-      if (item !== "sep" && item.shortcut && matches(e, parseShortcut(item.shortcut)))
-        return run(() => runCommand(item.command));
+    for (const item of flattenMenu(menu.items)) {
+      if (!item.shortcut || !matches(e, parseShortcut(item.shortcut))) continue;
+      // ⌘C, ⌘V, ⌘Z… in a text field are the browser's own: leave them native.
+      if (editing && EDIT_COMMANDS.has(item.command)) return;
+      if (blocked && item.command !== "quit") return e.preventDefault();
+      return run(() => runCommand(item.command));
     }
   }
 }
@@ -128,9 +206,11 @@ export function useHotkeys() {
   useEffect(() => {
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("focusin", onFocusIn);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("focusin", onFocusIn);
     };
   }, []);
 }

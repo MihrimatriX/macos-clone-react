@@ -1,6 +1,6 @@
 import type { DragEvent } from "react";
+import { copyNodes, moveNodes } from "../os/fileops";
 import { TRASH, useFs } from "../os/fs";
-import { notify } from "../os/notify";
 
 /** File drag and drop shared by Finder, the Desktop and the Dock's Trash. */
 const DRAG_TYPE = "application/x-vfs";
@@ -25,25 +25,20 @@ export function allowDrop(e: DragEvent) {
   if (e.dataTransfer.types.includes(DRAG_TYPE) || e.dataTransfer.types.includes("Files")) e.preventDefault();
 }
 
-/** Runs a file operation, reporting failures (name clashes, invalid moves) as a notification. */
-export function attempt(action: () => void) {
-  try {
-    action();
-  } catch (err) {
-    notify("finder", "The operation can’t be completed", (err as Error).message);
-  }
-}
+export { attempt } from "../os/fileops";
 
-/** Moves dragged VFS nodes into a folder (or the Trash), or imports files dropped from the host OS. */
+/**
+ * Moves dragged VFS nodes into a folder (or the Trash), or imports files dropped from the host OS.
+ * Holding Option copies instead of moving, as in Finder. Either way the change is undoable.
+ */
 export async function dropInto(e: DragEvent, folderId: string): Promise<string[]> {
   e.preventDefault();
   e.stopPropagation();
   const fs = useFs.getState();
   const payload = readDrag(e);
   if (!payload) return Promise.all([...e.dataTransfer.files].map((file) => fs.importFile(folderId, file)));
-  for (const id of payload.ids) {
-    if (folderId === TRASH) attempt(() => fs.trash(id));
-    else if (fs.nodes[id]?.parentId !== folderId) attempt(() => fs.move(id, folderId));
-  }
+  const outside = payload.ids.filter((id) => fs.nodes[id]?.parentId !== folderId);
+  if (e.altKey && folderId !== TRASH) return copyNodes(payload.ids, folderId);
+  moveNodes(outside, folderId);
   return payload.ids;
 }

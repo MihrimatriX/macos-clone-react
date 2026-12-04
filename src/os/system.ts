@@ -22,6 +22,11 @@ interface SystemState {
   contextMenu: ContextMenuState | null;
   /** App whose windows Mission Control shows alone (App Exposé); null shows every window. */
   expose: string | null;
+  /** Show Desktop (⌘F3 or a hot corner): every window is pushed aside. */
+  showDesktop: boolean;
+  screensaver: boolean;
+  setShowDesktop: (on: boolean) => void;
+  setScreensaver: (on: boolean) => void;
   setPhase: (phase: Phase) => void;
   toggle: (overlay: Exclude<Overlay, null>) => void;
   showAppWindows: (appId: string) => void;
@@ -41,9 +46,18 @@ export const useSystem = create<SystemState>()((set) => ({
   switcher: null,
   contextMenu: null,
   expose: null,
-  setPhase: (phase) => set({ phase, overlay: null, contextMenu: null }),
+  showDesktop: false,
+  screensaver: false,
+  setShowDesktop: (showDesktop) => set({ showDesktop, overlay: null }),
+  setScreensaver: (screensaver) => set({ screensaver }),
+  setPhase: (phase) => set({ phase, overlay: null, contextMenu: null, showDesktop: false }),
   toggle: (overlay) =>
-    set((s) => ({ overlay: s.overlay === overlay ? null : overlay, contextMenu: null, expose: null })),
+    set((s) => ({
+      overlay: s.overlay === overlay ? null : overlay,
+      contextMenu: null,
+      expose: null,
+      showDesktop: false,
+    })),
   showAppWindows: (appId) => set({ overlay: "mission", expose: appId, contextMenu: null }),
   closeOverlay: () => set({ overlay: null, expose: null }),
   setSwitcher: (switcher) => set({ switcher }),

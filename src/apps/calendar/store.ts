@@ -13,10 +13,27 @@ export interface CalEvent {
   /** Minutes before the start to notify; null for no reminder. */
   remind: number | null;
   notified: boolean;
+  /** Length in minutes; older events have none and last an hour. */
+  duration?: number;
+  calendar?: CalendarId;
+  location?: string;
+  allDay?: boolean;
 }
+
+export type CalendarId = "home" | "work" | "family" | "school";
+export const CALENDARS: Record<CalendarId, { name: string; color: string }> = {
+  home: { name: "Home", color: "#0a84ff" },
+  work: { name: "Work", color: "#ff9f0a" },
+  family: { name: "Family", color: "#30d158" },
+  school: { name: "School", color: "#bf5af2" },
+};
+export const colorOf = (e: CalEvent) => CALENDARS[e.calendar ?? "home"].color;
+export const durationOf = (e: CalEvent) => e.duration ?? 60;
 
 interface CalendarState {
   events: CalEvent[];
+  /** Calendars whose checkbox is off in the sidebar. */
+  hidden: CalendarId[];
   save: (event: CalEvent) => void;
   remove: (id: string) => void;
 }
@@ -25,6 +42,7 @@ export const useCalendar = create<CalendarState>()(
   persist(
     (set) => ({
       events: [],
+      hidden: [],
       // Saving re-arms the reminder, since the date or time may have changed.
       save: (event) =>
         set((s) => ({ events: [...s.events.filter((e) => e.id !== event.id), { ...event, notified: false }] })),

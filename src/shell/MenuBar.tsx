@@ -9,19 +9,15 @@ import {
   WifiOff,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { getApp, type MenuEntry, menusFor } from "../os/apps";
+import { type AppDef, flattenMenu, getApp, type MenuEntry, menusFor } from "../os/apps";
 import { runCommand } from "../os/hotkeys";
+import { powerOff } from "../os/power";
 import { useSettings } from "../os/settings";
-import { type Phase, useSystem } from "../os/system";
+import { useSystem } from "../os/system";
+import { useUndo } from "../os/undo";
 import { activeAppId, useWindows } from "../os/windows";
 import { Logo } from "../ui/AppIcons";
 import { type MenuItem, MenuList } from "../ui/Menu";
-
-/** Ends the session: windows close without prompting, then the machine moves to the given phase. */
-function powerOff(phase: Phase) {
-  useWindows.setState({ wins: [], focusedId: null });
-  useSystem.getState().setPhase(phase);
-}
 
 const systemMenu: MenuItem[] = [
   { label: "About This Mac", onSelect: () => runCommand("about") },
@@ -29,15 +25,97 @@ const systemMenu: MenuItem[] = [
   { label: "System Settings…", onSelect: () => runCommand("settings") },
   "sep",
   { label: "Sleep", onSelect: () => useSystem.getState().setPhase("sleep") },
-  { label: "Restart…", onSelect: () => powerOff("boot") },
-  { label: "Shut Down…", onSelect: () => powerOff("off") },
+  { label: "Restart…", onSelect: () => powerOff("restart") },
+  { label: "Shut Down…", onSelect: () => powerOff("shutdown") },
   "sep",
   { label: "Lock Screen", shortcut: "⌃⌘Q", onSelect: () => useSystem.getState().setPhase("login") },
-  { label: "Log Out…", onSelect: () => powerOff("login") },
+  { label: "Log Out…", shortcut: "⇧⌘Q", onSelect: () => powerOff("logout") },
 ];
 
-const toItem = (entry: MenuEntry): MenuItem =>
-  entry === "sep" ? entry : { label: entry.label, shortcut: entry.shortcut, onSelect: () => runCommand(entry.command) };
+/** Finder's Undo and Redo items name the action they would reverse, as NSUndoManager does. */
+function toItem(entry: MenuEntry, app: AppDef): MenuItem {
+  if (entry === "sep") return entry;
+  if (entry.items) return { label: entry.label, items: entry.items.map((sub) => toItem(sub, app)) };
+  const item = { label: entry.label, shortcut: entry.shortcut, onSelect: () => runCommand(entry.command) };
+  if (app.id !== "finder" || (entry.command !== "undo" && entry.command !== "redo")) return item;
+  const { past, future } = useUndo.getState();
+  const next = entry.command === "undo" ? past.at(-1) : future.at(-1);
+  return { ...item, label: next ? `${entry.label} ${next.label}` : entry.label, disabled: !next };
+}
+
+/** Help menu: a search field that finds any command in the app's menus, as macOS's Help search does. */
+function HelpMenu({ app, onClose }: { app: AppDef; onClose: () => void }) {
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const needle = query.trim().toLowerCase();
+  const hits = needle
+    ? menusFor(app)
+        .filter((m) => m.title !== "Help")
+        .flatMap((m) =>
+          flattenMenu(m.items).flatMap((item) =>
+            item.label.toLowerCase().includes(needle) ? [{ menu: m.title, item }] : [],
+          ),
+        )
+        .slice(0, 8)
+    : [];
+  const run = (command: string) => {
+    onClose();
+    runCommand(command);
+  };
+  return (
+    <div className="menu-panel absolute top-7 left-0 w-72" role="menu">
+      <label className="search-field mx-1 mb-1 h-6">
+        <Search size={12} className="shrink-0" />
+        <input
+          // biome-ignore lint/a11y/noAutofocus: the Help menu opens straight into its search field
+          autoFocus
+          aria-label="Search menus"
+          placeholder="Search"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(0);
+          }}
+          onKeyDown={(e) => {
+            const hit = hits[active];
+            if (e.key === "ArrowDown") setActive(Math.min(hits.length - 1, active + 1));
+            else if (e.key === "ArrowUp") setActive(Math.max(0, active - 1));
+            else if (e.key === "Enter" && hit) run(hit.item.command);
+            else if (e.key === "Escape") onClose();
+            else return;
+            e.preventDefault();
+          }}
+        />
+      </label>
+      {needle && !hits.length && <p className="px-3 py-1 text-muted text-xs">No results</p>}
+      {hits.length > 0 && <p className="px-3 pt-1 pb-0.5 font-semibold text-[11px] text-muted">Menu Items</p>}
+      {hits.map((hit, i) => (
+        <div
+          key={`${hit.menu}:${hit.item.command}:${hit.item.label}`}
+          role="menuitem"
+          tabIndex={-1}
+          data-active={active === i}
+          className="menu-item"
+          onMouseEnter={() => setActive(i)}
+          onClick={() => run(hit.item.command)}
+          onKeyDown={() => undefined}
+        >
+          <span className="w-3" />
+          <span className="flex-1 truncate">
+            <span className="text-muted">{hit.menu} ▸ </span>
+            {hit.item.label}
+          </span>
+          {hit.item.shortcut && <span className="tracking-widest opacity-60">{hit.item.shortcut}</span>}
+        </div>
+      ))}
+      <hr className="mx-2 my-1 border-line" />
+      <div role="menuitem" tabIndex={-1} className="menu-item" onClick={() => run("help")} onKeyDown={() => undefined}>
+        <span className="w-3" />
+        <span className="flex-1">{app.name} Help</span>
+      </div>
+    </div>
+  );
+}
 
 interface BatteryManager extends EventTarget {
   level: number;
@@ -73,6 +151,8 @@ function BatteryIcon({ level, charging }: { level: number; charging: boolean }) 
 
 function useClock() {
   const [now, setNow] = useState(() => new Date());
+  const h24 = useSettings((s) => s.clock24h);
+  const seconds = useSettings((s) => s.clockSeconds);
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
@@ -80,7 +160,12 @@ function useClock() {
   // Two separate formats give macOS's "Sun 4 Oct  03:17" without the locale's comma.
   return [
     now.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }),
-    now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
+    now.toLocaleTimeString(undefined, {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: seconds ? "2-digit" : undefined,
+      hour12: !h24,
+    }),
   ];
 }
 
@@ -115,13 +200,17 @@ export function MenuBar() {
   const battery = useBattery();
   const clock = useClock();
   const [open, setOpen] = useState<number | null>(null);
+  // Over a full-screen Space the menu bar hides until the pointer touches the top edge.
+  const fullscreen = useWindows((s) => s.spaces.find((sp) => sp.id === s.space)?.kind === "full");
+  const [revealed, setRevealed] = useState(false);
+  const tucked = fullscreen && !revealed && open === null;
 
   const menus = [
     { name: "System menu", title: <Logo size={16} />, items: systemMenu },
     ...menusFor(app).map((m, i) => ({
       name: m.title,
       title: i === 0 ? <b>{m.title}</b> : m.title,
-      items: m.items.map(toItem),
+      items: m.items.map((entry) => toItem(entry, app)),
     })),
   ];
 
@@ -133,19 +222,27 @@ export function MenuBar() {
   return (
     <>
       {open !== null && <div className="fixed inset-0 z-[1000]" onMouseDown={() => setOpen(null)} />}
+      {fullscreen && <div className="fixed inset-x-0 top-0 z-[1002] h-1" onMouseEnter={() => setRevealed(true)} />}
       <header
         // Tahoe draws the menu bar with no backing at all; a faint halo keeps text legible on busy wallpapers.
-        className="fixed inset-x-0 top-0 z-[1001] flex h-8 items-center px-2.5 font-medium text-[13px] text-black/85 [text-shadow:0_0_6px_rgb(255_255_255/0.45)] dark:text-white dark:[text-shadow:0_1px_3px_rgb(0_0_0/0.4)] [&_svg]:shrink-0"
+        // Over full-screen apps it gets a frosted backing, since it slides down over content.
+        className={`fixed inset-x-0 top-0 z-[1001] flex h-8 items-center px-2.5 font-medium text-[13px] text-black/85 transition-transform duration-200 [text-shadow:0_0_6px_rgb(255_255_255/0.45)] dark:text-white dark:[text-shadow:0_1px_3px_rgb(0_0_0/0.4)] [&_svg]:shrink-0 ${
+          fullscreen ? "glass-thick rounded-none" : ""
+        } ${tucked ? "-translate-y-full" : ""}`}
         onKeyDown={onKeyDown}
+        onMouseLeave={() => setRevealed(false)}
       >
         {menus.map((menu, i) => (
           <div key={menu.name} className="relative" onMouseEnter={() => open !== null && setOpen(i)}>
             <BarButton label={menu.name} open={open === i} onClick={() => setOpen(open === i ? null : i)}>
               {menu.title}
             </BarButton>
-            {open === i && (
-              <MenuList items={menu.items} onClose={() => setOpen(null)} className="absolute top-7 left-0" />
-            )}
+            {open === i &&
+              (menu.name === "Help" ? (
+                <HelpMenu app={app} onClose={() => setOpen(null)} />
+              ) : (
+                <MenuList items={menu.items} onClose={() => setOpen(null)} className="absolute top-7 left-0" />
+              ))}
           </div>
         ))}
         <div className="ml-auto flex items-center">

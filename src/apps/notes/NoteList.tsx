@@ -1,4 +1,5 @@
 import { Pin, Trash2 } from "lucide-react";
+import { parseBlock } from "./NoteEditor";
 import { type Note, noteTitle } from "./store";
 
 interface Props {
@@ -56,7 +57,13 @@ export function NoteList({ title, notes, selectedId, onSelect, onDelete }: Props
                   <span className="block truncate font-semibold">{noteTitle(note)}</span>
                   <span className="mt-0.5 flex gap-2 text-xs">
                     <span className="shrink-0">{stamp(note.modifiedAt)}</span>
-                    <span className="truncate text-muted">{note.body.split("\n")[1] || "No additional text"}</span>
+                    <span className="truncate text-muted">
+                      {note.body
+                        .split("\n")
+                        .slice(1)
+                        .map((line) => parseBlock(line).text)
+                        .find((text) => text.trim()) || "No additional text"}
+                    </span>
                   </span>
                 </button>
               );

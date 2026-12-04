@@ -13,6 +13,42 @@ export interface DockSettings {
   autohide: boolean;
 }
 
+export type MinimizeEffect = "genie" | "scale";
+export type TitleBarAction = "zoom" | "fill" | "minimize" | "none";
+export type HotCorner = "tl" | "tr" | "bl" | "br";
+export type HotCornerAction =
+  | "none"
+  | "mission"
+  | "app-windows"
+  | "desktop"
+  | "notifications"
+  | "launchpad"
+  | "screensaver"
+  | "display-sleep"
+  | "lock";
+
+export const HOT_CORNER_ACTIONS: Record<HotCornerAction, string> = {
+  none: "-",
+  mission: "Mission Control",
+  "app-windows": "Application Windows",
+  desktop: "Desktop",
+  notifications: "Notification Center",
+  launchpad: "Launchpad",
+  screensaver: "Start Screen Saver",
+  "display-sleep": "Put Display to Sleep",
+  lock: "Lock Screen",
+};
+
+/** A window to bring back after Restart or Log Out with "Reopen windows" checked. */
+export interface SavedWindow {
+  appId: string;
+  props: Record<string, string | boolean | undefined>;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 interface SettingsData {
   appearance: Appearance;
   accent: string;
@@ -27,6 +63,37 @@ interface SettingsData {
   unpinned: string[];
   /** Apps opened right after login (Options → Open at Login). */
   loginItems: string[];
+  minimizeEffect: MinimizeEffect;
+  titleBarDoubleClick: TitleBarAction;
+  stageManager: boolean;
+  /** Sequoia tiling: dragging a window to a screen edge or corner tiles it. */
+  edgeTiling: boolean;
+  tileMargins: boolean;
+  hotCorners: Record<HotCorner, HotCornerAction>;
+  /** Windows to reopen at the next login. */
+  reopen: SavedWindow[];
+  wifiNetwork: string;
+  /** Names of paired Bluetooth devices that are connected. */
+  btConnected: string[];
+  /** Focus (Do Not Disturb): notifications go straight to Notification Center. */
+  focus: boolean;
+  /** Apps whose notifications are turned off in Notifications settings. */
+  mutedApps: string[];
+  notificationPreviews: boolean;
+  alertVolume: number;
+  uiSounds: boolean;
+  nightShift: boolean;
+  /** 0 (less warm) … 1 (more warm). */
+  nightShiftWarmth: number;
+  clock24h: boolean;
+  clockSeconds: boolean;
+  /** Minutes of inactivity before the screen saver starts; 0 = never. */
+  screenSaverAfter: number;
+  /** Ask for the password when the screen saver ends. */
+  requirePassword: boolean;
+  keyRepeat: number;
+  /** Apps installed from the App Store. */
+  installed: string[];
 }
 
 interface SettingsState extends SettingsData {
@@ -46,8 +113,30 @@ const defaults: SettingsData = {
   brightness: 1,
   wifi: true,
   bluetooth: true,
-  unpinned: [],
+  unpinned: ["activity", "contacts"],
   loginItems: [],
+  minimizeEffect: "genie",
+  titleBarDoubleClick: "zoom",
+  stageManager: false,
+  edgeTiling: true,
+  tileMargins: false,
+  hotCorners: { tl: "none", tr: "none", bl: "none", br: "none" },
+  reopen: [],
+  wifiNetwork: "Home Network",
+  btConnected: ["Magic Keyboard"],
+  focus: false,
+  mutedApps: [],
+  notificationPreviews: true,
+  alertVolume: 0.6,
+  uiSounds: true,
+  nightShift: false,
+  nightShiftWarmth: 0.5,
+  clock24h: false,
+  clockSeconds: false,
+  screenSaverAfter: 0,
+  requirePassword: true,
+  keyRepeat: 0.6,
+  installed: [],
 };
 
 export const useSettings = create<SettingsState>()(
