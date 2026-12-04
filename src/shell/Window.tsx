@@ -197,6 +197,12 @@ export function Window({ id, layout }: { id: string; layout: WindowLayout }) {
           animate={animate}
           style={{ transformOrigin: win.minimized ? "50% 100%" : "50% 50%" }}
           transition={{ duration, ease: EASE }}
+          // A clip-path makes the window a backdrop root, which would stop its sidebar's glass from blurring the
+          // windows behind it, so the genie's clip is only kept while it animates.
+          onAnimationComplete={() => {
+            const el = document.querySelector<HTMLElement>(`.window[data-win="${id}"]`);
+            if (el && !useWindows.getState().wins.find((w) => w.id === id)?.minimized) el.style.clipPath = "";
+          }}
           onDoubleClick={(e) => {
             const target = e.target as HTMLElement;
             if (target.closest(".titlebar") && !target.closest(INTERACTIVE)) onTitleDoubleClick();

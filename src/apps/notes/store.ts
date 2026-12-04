@@ -19,7 +19,7 @@ interface NotesState {
   addFolder: (name: string) => void;
 }
 
-export const noteTitle = (note: Note) => note.body.trim().split("\n")[0] || "New Note";
+export const noteTitle = (note: Note) => note.body.split("\n")[0]?.trim() || "New Note";
 
 const welcome: Note = {
   id: "welcome",

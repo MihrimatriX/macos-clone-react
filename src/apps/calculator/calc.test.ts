@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type CalcState, initial, inputForKey, press } from "./calc";
+import { type CalcState, clearLabel, initial, inputForKey, pendingExpression, press } from "./calc";
 
 const type = (keys: string, state: CalcState = initial) =>
   [...keys].reduce((s, key) => {
@@ -37,4 +37,29 @@ test("functions and sign", () => {
 test("backspace and clear", () => {
   expect(press(press(initial, { type: "digit", digit: "7" }), { type: "back" }).display).toBe("0");
   expect(press({ ...initial, display: "8", acc: 3, op: "+" }, { type: "clear" })).toEqual(initial);
+});
+
+test("memory register survives AC", () => {
+  let s = press(initial, { type: "digit", digit: "7" });
+  s = press(s, { type: "memory", action: "m+" });
+  s = press(s, { type: "clear" });
+  s = press(s, { type: "memory", action: "mr" });
+  expect(s.display).toBe("7");
+  expect(press(s, { type: "memory", action: "mc" }).memory).toBe(0);
+});
+
+test("radians mode changes trigonometry", () => {
+  const ninety = press(press(initial, { type: "digit", digit: "9" }), { type: "digit", digit: "0" });
+  expect(press(ninety, { type: "fn", name: "sin" }).display).toBe("1");
+  const rad = press(press(initial, { type: "angle" }), { type: "value", value: Math.PI / 2 });
+  expect(press(rad, { type: "fn", name: "sin" }).display).toBe("1");
+});
+
+test("C clears only the entry", () => {
+  let s = [..."12+3"].reduce((st, k) => press(st, inputForKey(k) ?? { type: "clear" }), initial);
+  expect(clearLabel(s)).toBe("C");
+  s = press(s, { type: "clearEntry" });
+  expect(pendingExpression(s)).toBe("12 + 0");
+  s = press(press(s, { type: "digit", digit: "5" }), { type: "equals" });
+  expect(s.display).toBe("17");
 });

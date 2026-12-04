@@ -60,10 +60,36 @@ const BLOBS = ["#ff5f6d", "#ffc371", "#4facfe", "#43e97b", "#a18cd1"];
 /** A drifting, softly glowing screen saver with the time; any key or pointer movement ends it. */
 export function ScreenSaver() {
   const on = useSystem((s) => s.screensaver);
+  const after = useSettings((s) => s.screenSaverAfter);
   const [now, setNow] = useState(() => new Date());
+
+  // Lock Screen settings: start after a period without input.
+  useEffect(() => {
+    if (!after) return;
+    let last = Date.now();
+    const active = () => {
+      last = Date.now();
+    };
+    const events = ["pointermove", "keydown", "pointerdown", "wheel"] as const;
+    for (const name of events) window.addEventListener(name, active, { passive: true });
+    const timer = setInterval(() => {
+      const system = useSystem.getState();
+      if (system.phase === "desktop" && !system.screensaver && Date.now() - last >= after * 60_000)
+        system.setScreensaver(true);
+    }, 5000);
+    return () => {
+      clearInterval(timer);
+      for (const name of events) window.removeEventListener(name, active);
+    };
+  }, [after]);
+
   useEffect(() => {
     if (!on) return;
-    const stop = () => useSystem.getState().setScreensaver(false);
+    const stop = () => {
+      useSystem.getState().setScreensaver(false);
+      // "Require password after screen saver begins".
+      if (useSettings.getState().requirePassword) useSystem.getState().setPhase("login");
+    };
     const timer = setInterval(() => setNow(new Date()), 1000);
     // Ignore the movement that triggered it (a hot corner) for a moment.
     const arm = setTimeout(() => {

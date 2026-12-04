@@ -19,7 +19,20 @@ export interface FsNode {
   origin?: string;
   /** Desktop icon position. */
   pos?: { x: number; y: number };
+  /** Finder colour tags, by name (see TAGS). */
+  tags?: string[];
 }
+
+/** Finder's colour tags. */
+export const TAGS: Record<string, string> = {
+  Red: "#ff453a",
+  Orange: "#ff9f0a",
+  Yellow: "#ffd60a",
+  Green: "#30d158",
+  Blue: "#0a84ff",
+  Purple: "#bf5af2",
+  Gray: "#8e8e93",
+};
 
 export type Nodes = Record<string, FsNode>;
 
@@ -30,6 +43,7 @@ const MIME: Record<string, string> = {
   js: "text/javascript",
   ts: "text/typescript",
   html: "text/html",
+  rtf: "text/rtf",
   css: "text/css",
   svg: "image/svg+xml",
   png: "image/png",
@@ -144,7 +158,8 @@ export function kindLabel(node: FsNode) {
 export function formatSize(bytes: number) {
   if (bytes < 1000) return `${bytes} bytes`;
   if (bytes < 1e6) return `${(bytes / 1e3).toFixed(1)} KB`;
-  return `${(bytes / 1e6).toFixed(1)} MB`;
+  if (bytes < 1e9) return `${(bytes / 1e6).toFixed(1)} MB`;
+  return `${(bytes / 1e9).toFixed(1)} GB`;
 }
 
 interface FsState {
@@ -159,6 +174,7 @@ interface FsState {
   restore: (id: string) => void;
   emptyTrash: () => void;
   setPos: (id: string, pos: FsNode["pos"]) => void;
+  setTags: (id: string, tags: string[]) => void;
   importFile: (parentId: string, file: File) => Promise<string>;
 }
 
@@ -271,6 +287,11 @@ export const useFs = create<FsState>()(
         setPos: (id, pos) => {
           const node = get().nodes[id];
           if (node) set((s) => ({ nodes: { ...s.nodes, [id]: { ...node, pos } } }));
+        },
+
+        setTags: (id, tags) => {
+          const node = get().nodes[id];
+          if (node) set((s) => ({ nodes: { ...s.nodes, [id]: { ...node, tags: tags.length ? tags : undefined } } }));
         },
 
         importFile: async (parentId, file) => {

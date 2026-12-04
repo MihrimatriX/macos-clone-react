@@ -1,7 +1,8 @@
-import { ChevronLeft, ChevronRight, LayoutGrid, List, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Columns3, GalleryHorizontal, LayoutGrid, List, Search } from "lucide-react";
 import { HOME, TRASH, useFs } from "../../os/fs";
 import { NodeGlyph } from "../../ui/FileIcon";
 import { Segmented } from "../../ui/Segmented";
+import type { ViewMode } from "./FileView";
 
 interface Props {
   dir: string;
@@ -9,8 +10,8 @@ interface Props {
   canBack: boolean;
   canForward: boolean;
   onStep: (delta: number) => void;
-  view: "icons" | "list";
-  onView: (view: "icons" | "list") => void;
+  view: ViewMode;
+  onView: (view: ViewMode) => void;
   query: string;
   onQuery: (query: string) => void;
   onEmptyTrash: () => void;
@@ -40,6 +41,8 @@ export function Toolbar(props: Props) {
         options={[
           { value: "icons", label: <LayoutGrid />, title: "Icon view" },
           { value: "list", label: <List />, title: "List view" },
+          { value: "columns", label: <Columns3 />, title: "Column view" },
+          { value: "gallery", label: <GalleryHorizontal />, title: "Gallery view" },
         ]}
       />
       <label className="search-field ml-1 w-44">

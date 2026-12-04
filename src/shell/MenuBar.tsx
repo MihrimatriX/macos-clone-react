@@ -151,6 +151,8 @@ function BatteryIcon({ level, charging }: { level: number; charging: boolean }) 
 
 function useClock() {
   const [now, setNow] = useState(() => new Date());
+  const h24 = useSettings((s) => s.clock24h);
+  const seconds = useSettings((s) => s.clockSeconds);
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
@@ -158,7 +160,12 @@ function useClock() {
   // Two separate formats give macOS's "Sun 4 Oct  03:17" without the locale's comma.
   return [
     now.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }),
-    now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
+    now.toLocaleTimeString(undefined, {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: seconds ? "2-digit" : undefined,
+      hour12: !h24,
+    }),
   ];
 }
 

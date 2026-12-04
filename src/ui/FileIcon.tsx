@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { getApp } from "../os/apps";
-import { APPLICATIONS, DESKTOP, displayName, type FsNode, fileUrl, HOME, TRASH } from "../os/fs";
+import { APPLICATIONS, DESKTOP, displayName, type FsNode, fileUrl, HOME, TAGS, TRASH } from "../os/fs";
 import { AppIcon } from "./AppIcon";
 
 const FOLDER_GLYPHS: Record<string, LucideIcon> = {
@@ -153,6 +153,23 @@ export function RenameField({
   );
 }
 
+/** Overlapping colour dots for a node's tags, as Finder draws them after the name. */
+export function TagDots({ tags }: { tags?: string[] }) {
+  if (!tags?.length) return null;
+  return (
+    <span className="inline-flex shrink-0 align-middle">
+      {tags.map((tag) => (
+        <span
+          key={tag}
+          title={tag}
+          className="-ml-1 size-2.5 rounded-full shadow-[0_0_0_1.5px_var(--surface)] first:ml-0"
+          style={{ background: TAGS[tag] }}
+        />
+      ))}
+    </span>
+  );
+}
+
 interface Props {
   node: FsNode;
   selected: boolean;
@@ -180,6 +197,11 @@ export function FileIcon({ node, selected, renaming, onRenamed, onDesktop = fals
             selected ? "bg-accent text-white [text-shadow:none]" : labelTone
           }`}
         >
+          {node.tags?.length ? (
+            <span className="mr-1">
+              <TagDots tags={node.tags} />
+            </span>
+          ) : null}
           {displayName(node)}
         </span>
       )}

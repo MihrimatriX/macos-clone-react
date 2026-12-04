@@ -1,12 +1,13 @@
-import type { DragEvent, KeyboardEvent, MouseEvent } from "react";
+import { type DragEvent, type KeyboardEvent, type MouseEvent, useState } from "react";
 import { displayName, type FsNode, formatSize, kindLabel, sizeOf, useFs } from "../../os/fs";
 import { cmdHeld } from "../../os/hotkeys";
 import { useSystem } from "../../os/system";
 import { allowDrop, dropInto, startDrag } from "../../ui/dnd";
-import { FileIcon, NodeGlyph, RenameField } from "../../ui/FileIcon";
+import { FileIcon, NodeGlyph, RenameField, TagDots } from "../../ui/FileIcon";
 import type { MenuItem } from "../../ui/Menu";
 
 export type SortKey = "name" | "kind" | "date" | "size";
+export type ViewMode = "icons" | "list" | "columns" | "gallery";
 
 const byName = (a: FsNode, b: FsNode) => a.name.localeCompare(b.name, undefined, { numeric: true });
 export const SORTS: Record<SortKey, (a: FsNode, b: FsNode) => number> = {
@@ -18,7 +19,7 @@ export const SORTS: Record<SortKey, (a: FsNode, b: FsNode) => number> = {
 
 interface Props {
   items: FsNode[];
-  view: "icons" | "list";
+  view: ViewMode;
   sort: SortKey;
   onSort: (sort: SortKey) => void;
   selected: string[];
@@ -48,6 +49,8 @@ export function FileView(props: Props) {
   const { items, view, selected, onSelect, renaming, onOpen, itemMenu } = props;
   const nodes = useFs((s) => s.nodes);
   const openContextMenu = useSystem((s) => s.openContextMenu);
+  // Type-select buffer: letters typed within a second of each other build up one prefix.
+  const [typed] = useState(() => ({ current: "", at: 0 }));
 
   const itemProps = (node: FsNode) => ({
     draggable: renaming !== node.id,
@@ -67,8 +70,16 @@ export function FileView(props: Props) {
     onDrop: node.kind === "dir" ? (e: DragEvent) => dropInto(e, node.id) : undefined,
   });
 
-  /** Finder's keyboard: Return renames, Space previews, ⌘↓ opens, arrows move the selection. */
+  /** Finder's keyboard: Return renames, Space previews, ⌘↓ opens, arrows move the selection, typing selects by name. */
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const now = Date.now();
+      typed.current = now - typed.at > 1000 ? e.key.toLowerCase() : typed.current + e.key.toLowerCase();
+      typed.at = now;
+      const hit = items.find((n) => n.name.toLowerCase().startsWith(typed.current));
+      if (hit) onSelect([hit.id]);
+      return;
+    }
     const [first] = selected;
     const last = selected.at(-1);
     const at = items.findIndex((n) => n.id === last);
@@ -154,6 +165,7 @@ export function FileView(props: Props) {
                   ) : (
                     <span className="truncate">{displayName(node)}</span>
                   )}
+                  {renaming !== node.id && <TagDots tags={node.tags} />}
                 </span>
                 <span className={`truncate ${isSelected ? "" : "text-muted"}`}>{modified(node)}</span>
                 <span className={`truncate ${isSelected ? "" : "text-muted"}`}>

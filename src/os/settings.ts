@@ -42,7 +42,7 @@ export const HOT_CORNER_ACTIONS: Record<HotCornerAction, string> = {
 /** A window to bring back after Restart or Log Out with "Reopen windows" checked. */
 export interface SavedWindow {
   appId: string;
-  props: Record<string, string | undefined>;
+  props: Record<string, string | boolean | undefined>;
   x: number;
   y: number;
   w: number;
@@ -72,6 +72,26 @@ interface SettingsData {
   hotCorners: Record<HotCorner, HotCornerAction>;
   /** Windows to reopen at the next login. */
   reopen: SavedWindow[];
+  wifiNetwork: string;
+  /** Names of paired Bluetooth devices that are connected. */
+  btConnected: string[];
+  /** Focus (Do Not Disturb): notifications go straight to Notification Center. */
+  focus: boolean;
+  /** Apps whose notifications are turned off in Notifications settings. */
+  mutedApps: string[];
+  notificationPreviews: boolean;
+  alertVolume: number;
+  uiSounds: boolean;
+  nightShift: boolean;
+  /** 0 (less warm) … 1 (more warm). */
+  nightShiftWarmth: number;
+  clock24h: boolean;
+  clockSeconds: boolean;
+  /** Minutes of inactivity before the screen saver starts; 0 = never. */
+  screenSaverAfter: number;
+  /** Ask for the password when the screen saver ends. */
+  requirePassword: boolean;
+  keyRepeat: number;
 }
 
 interface SettingsState extends SettingsData {
@@ -100,6 +120,20 @@ const defaults: SettingsData = {
   tileMargins: false,
   hotCorners: { tl: "none", tr: "none", bl: "none", br: "none" },
   reopen: [],
+  wifiNetwork: "Home Network",
+  btConnected: ["Magic Keyboard"],
+  focus: false,
+  mutedApps: [],
+  notificationPreviews: true,
+  alertVolume: 0.6,
+  uiSounds: true,
+  nightShift: false,
+  nightShiftWarmth: 0.5,
+  clock24h: false,
+  clockSeconds: false,
+  screenSaverAfter: 0,
+  requirePassword: true,
+  keyRepeat: 0.6,
 };
 
 export const useSettings = create<SettingsState>()(

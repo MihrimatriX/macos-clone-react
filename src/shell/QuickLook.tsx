@@ -6,6 +6,7 @@ import { appsForMime } from "../os/apps";
 import { children, displayName, type FsNode, fileUrl, formatSize, isText, kindLabel, sizeOf, useFs } from "../os/fs";
 import { openNode } from "../os/windows";
 import { NodeGlyph } from "../ui/FileIcon";
+import { isRichDoc, sanitizeHtml } from "../ui/sanitize";
 
 /*
  * Quick Look: Space on a selection in Finder or on the Desktop previews it in a floating glass panel.
@@ -61,6 +62,14 @@ function Body({ node }: { node: FsNode }) {
         {/* biome-ignore lint/a11y/useMediaCaption: user audio files have no captions */}
         <audio src={fileUrl(node)} controls autoPlay className="w-80" />
       </div>
+    );
+  if (isRichDoc(node.mime, node.content))
+    return (
+      <div
+        className="size-full overflow-auto rounded-[10px] bg-white p-8 text-[13px] text-black"
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitised rich text document
+        dangerouslySetInnerHTML={{ __html: sanitizeHtml(node.content) }}
+      />
     );
   if (isText(node))
     return (

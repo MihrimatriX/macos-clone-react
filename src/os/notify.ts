@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { useSettings } from "./settings";
 
 export interface Notice {
   id: string;
@@ -26,10 +27,13 @@ export const useNotify = create<NotifyState>()(
       history: [],
       toasts: [],
       push: (notice) => {
+        const { focus, mutedApps } = useSettings.getState();
+        if (mutedApps.includes(notice.appId)) return;
         const id = crypto.randomUUID();
+        // With Focus on, notices are delivered quietly to Notification Center.
         set((s) => ({
           history: [{ ...notice, id, at: Date.now() }, ...s.history].slice(0, 50),
-          toasts: [...s.toasts, id],
+          toasts: focus ? s.toasts : [...s.toasts, id],
         }));
         setTimeout(() => useNotify.getState().dismissToast(id), TOAST_MS);
       },

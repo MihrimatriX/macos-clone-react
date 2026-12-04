@@ -78,3 +78,40 @@ test("unknown commands and tab completion", () => {
   expect(complete("cd Doc", HOME).line).toBe("cd Documents/");
   expect(complete("cd D", HOME).options.sort()).toEqual(["Desktop/", "Documents/", "Downloads/"]);
 });
+
+test("pipes feed each command's output to the next", () => {
+  expect(exec("ls Documents | grep .md")).toBe("Todo.md");
+  expect(exec("seq 5 | tail -n 2")).toBe("4\n5");
+  expect(exec("seq 3 | sort -r | head -1")).toBe("3");
+  expect(exec("cat Documents/Haiku.txt | wc -l").trim()).toBe("3");
+  expect(exec("nosuch | cat")).toBe("zsh: command not found: nosuch");
+});
+
+test("; runs everything and && stops after a failure", () => {
+  expect(exec("echo one; echo two")).toBe("one\ntwo");
+  expect(exec("cd nowhere && echo skipped")).toBe("cd: nowhere: No such file or directory");
+  expect(exec("grep zzz Documents/Haiku.txt && echo found")).toBe("");
+  expect(exec("grep -n light Documents/Haiku.txt && echo found")).toBe("2:light falls on an empty desk\nfound");
+});
+
+test("quoted separators stay literal and variables expand", () => {
+  expect(exec('echo "a | b; c"')).toBe("a | b; c");
+  expect(exec("echo $USER at $HOME")).toBe("guest at /Users/guest");
+});
+
+test("find, tree, uniq and ps/kill", () => {
+  expect(exec("find . -name '*.svg'")).toContain("./Pictures/Waves.svg");
+  expect(exec("tree Documents")).toContain("└── Todo.md");
+  exec("echo x > d.txt; echo x >> d.txt; echo y >> d.txt");
+  expect(exec("uniq -c d.txt")).toBe("   2 x\n   1 y");
+  const killed: number[] = [];
+  sh.processes = () => [{ pid: 101, name: "Finder", title: "Home" }];
+  sh.kill = (pid) => {
+    killed.push(pid);
+    return pid === 101;
+  };
+  expect(exec("ps")).toContain("101 ttys000  Finder — Home");
+  exec("kill 101");
+  expect(killed).toEqual([101]);
+  expect(exec("kill 7")).toBe("kill: kill 7: No such process");
+});

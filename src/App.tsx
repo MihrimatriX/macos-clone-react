@@ -118,6 +118,7 @@ export function App() {
   const dark = useIsDark();
   const accent = useSettings((s) => s.accent);
   const brightness = useSettings((s) => s.brightness);
+  const nightShift = useSettings((s) => (s.nightShift ? s.nightShiftWarmth : 0));
   const narrow = useSyncExternalStore(onResize, () => window.innerWidth < 1024);
   useHotkeys();
   useReminders();
@@ -133,7 +134,18 @@ export function App() {
     <div
       // Notched displays round their top corners.
       className="fixed inset-0 overflow-hidden rounded-t-[12px]"
-      style={{ filter: brightness < 1 ? `brightness(${brightness})` : undefined }}
+      style={{
+        filter:
+          [
+            brightness < 1 ? `brightness(${brightness})` : "",
+            // Night Shift: a warm tint, stronger toward "More Warm".
+            nightShift
+              ? `sepia(${0.15 + nightShift * 0.35}) saturate(${1.05 + nightShift * 0.25}) hue-rotate(-12deg)`
+              : "",
+          ]
+            .join(" ")
+            .trim() || undefined,
+      }}
     >
       <Session />
       <Notch />

@@ -1,8 +1,10 @@
-import { Folder, Inbox, Pin, Plus, Search, SquarePen } from "lucide-react";
-import { useRef, useState } from "react";
+import { CircleCheck, Folder, Inbox, List, Pin, Plus, Search, SquarePen, Type } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { AppProps } from "../../os/apps";
+import { useSystem } from "../../os/system";
 import { useCommand } from "../../os/windows";
 import { Sidebar } from "../../ui/Sidebar";
+import { type BlockKind, formatBlock, NoteEditor, parseBlock } from "./NoteEditor";
 import { NoteList } from "./NoteList";
 import { useNotes } from "./store";
 
@@ -16,7 +18,15 @@ export default function Notes({ win }: AppProps) {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(notes[0]?.id ?? null);
   const [newFolder, setNewFolder] = useState<string | null>(null);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const [line, setLine] = useState(0);
+  const [focusRequest, setFocusRequest] = useState<{ line: number; at: number } | null>(null);
+  const formatButton = useRef<HTMLButtonElement>(null);
+  const titleField = useRef<HTMLInputElement>(null);
+  const [focusTitle, setFocusTitle] = useState(0);
+  // A new note starts with the caret in its title, as in Notes.
+  useEffect(() => {
+    if (focusTitle) titleField.current?.focus();
+  }, [focusTitle]);
 
   const inFolder = notes.filter((n) => folder === ALL || n.folder === folder);
   const visible = inFolder
@@ -28,6 +38,7 @@ export default function Notes({ win }: AppProps) {
   const newNote = () => {
     setQuery("");
     setSelectedId(add(folder === ALL ? (folders[0] ?? "Notes") : folder));
+    setFocusTitle((n) => n + 1);
   };
   const deleteNote = () => {
     if (!selected) return;
@@ -35,7 +46,42 @@ export default function Notes({ win }: AppProps) {
     setSelectedId(visible.find((n) => n.id !== selected.id)?.id ?? null);
   };
 
+  /** Applies a block format to the line with the caret; choosing the format it already has turns it off. */
+  const format = (kind: BlockKind) => {
+    if (!selected) return;
+    const lines = rest.length ? [...rest] : [""];
+    const current = parseBlock(lines[line] ?? "");
+    const toggled = current.kind === kind || (kind === "check" && current.kind === "done") ? "body" : kind;
+    lines[line] = formatBlock(toggled, current.text);
+    edit(selected.id, [title, ...lines].join("\n"));
+    setFocusRequest({ line, at: current.text.length });
+  };
+
+  const formatMenu = () => {
+    const r = formatButton.current?.getBoundingClientRect();
+    if (!r) return;
+    const kind = parseBlock(rest[line] ?? "").kind;
+    const item = (label: string, k: BlockKind, shortcut?: string) => ({
+      label,
+      shortcut,
+      checked: kind === k,
+      onSelect: () => format(k),
+    });
+    useSystem
+      .getState()
+      .openContextMenu({ clientX: r.left, clientY: r.bottom + 4, preventDefault: () => undefined }, [
+        item("Heading", "heading", "⇧⌘H"),
+        item("Subheading", "subheading", "⇧⌘J"),
+        item("Body", "body", "⇧⌘B"),
+        "sep",
+        item("Bulleted List", "bullet", "⇧⌘7"),
+        item("Numbered List", "number", "⇧⌘9"),
+        item("Checklist", "check", "⇧⌘L"),
+      ]);
+  };
+
   useCommand(win.id, (command) => {
+    if (command.startsWith("format:")) format(command.slice(7) as BlockKind);
     if (command === "new-note") newNote();
     if (command === "new-folder") setNewFolder("");
     if (command === "pin" && selected) togglePin(selected.id);
@@ -95,6 +141,34 @@ export default function Notes({ win }: AppProps) {
           <div className="flex-1" />
           <button
             type="button"
+            ref={formatButton}
+            aria-label="Format"
+            className="tool"
+            disabled={!selected}
+            onClick={formatMenu}
+          >
+            <Type />
+          </button>
+          <button
+            type="button"
+            aria-label="Checklist"
+            className="tool"
+            disabled={!selected}
+            onClick={() => format("check")}
+          >
+            <CircleCheck />
+          </button>
+          <button
+            type="button"
+            aria-label="Bulleted list"
+            className="tool"
+            disabled={!selected}
+            onClick={() => format("bullet")}
+          >
+            <List />
+          </button>
+          <button
+            type="button"
             aria-label="Pin note"
             className="tool"
             disabled={!selected}
@@ -121,21 +195,23 @@ export default function Notes({ win }: AppProps) {
               {new Date(selected.modifiedAt).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" })}
             </p>
             <input
+              ref={titleField}
               aria-label="Note title"
               placeholder="Title"
               className="bg-transparent font-bold text-[22px] outline-none placeholder:text-muted"
               value={title}
               onChange={(e) => edit(selected.id, [e.target.value, ...rest].join("\n"))}
-              onKeyDown={(e) => e.key === "Enter" && bodyRef.current?.focus()}
+              onKeyDown={(e) => e.key === "Enter" && setFocusRequest({ line: 0, at: 0 })}
             />
-            <textarea
-              ref={bodyRef}
-              aria-label="Note"
-              className="mt-2 flex-1 resize-none bg-transparent text-[14px] leading-relaxed outline-none placeholder:text-muted"
-              value={rest.join("\n")}
-              placeholder="Start typing…"
-              onChange={(e) => edit(selected.id, [title, e.target.value].join("\n"))}
-            />
+            <section className="mt-2 min-h-0 flex-1 overflow-y-auto" aria-label="Note">
+              <NoteEditor
+                key={selected.id}
+                lines={rest}
+                onChange={(lines) => edit(selected.id, [title, ...lines].join("\n"))}
+                onFocusLine={setLine}
+                focusRequest={focusRequest}
+              />
+            </section>
           </div>
         ) : (
           <p className="grid flex-1 place-items-center text-muted">No Note Selected</p>

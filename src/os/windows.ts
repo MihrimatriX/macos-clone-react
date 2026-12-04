@@ -11,6 +11,8 @@ export interface WinProps {
   fileId?: string;
   dirId?: string;
   pane?: string;
+  /** Safari: a Private Browsing window. */
+  private?: boolean;
 }
 
 export interface Win {

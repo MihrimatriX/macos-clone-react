@@ -41,7 +41,7 @@ export async function powerOff(kind: keyof typeof POWER) {
   }
   const saved: SavedWindow[] = result.suppressed
     ? wm.wins
-        .filter((w) => !getApp(w.appId).hidden)
+        .filter((w) => !getApp(w.appId).hidden && !w.props.private)
         .sort((a, b) => a.z - b.z)
         .map(({ appId, props, x, y, w, h }) => ({ appId, props: { ...props }, x, y, w, h }))
     : [];
