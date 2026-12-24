@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { isoDate, useCalendar } from "../../apps/calendar/store";
+import { LOCALE } from "../../os/locale";
 import { useWindows } from "../../os/windows";
 import { Widget } from "./Widget";
 
@@ -31,7 +32,7 @@ export function ClockWidget() {
   const [h, m, s] = [now.getHours() % 12, now.getMinutes(), now.getSeconds()];
   return (
     <Widget className="flex flex-col items-center p-2.5">
-      <svg viewBox="0 0 100 100" className="size-[104px]" aria-label={now.toLocaleTimeString()}>
+      <svg viewBox="0 0 100 100" className="size-[104px]" aria-label={now.toLocaleTimeString(LOCALE)}>
         <circle cx="50" cy="50" r="48" className="fill-white dark:fill-[#1c1c1e]" />
         {HOUR_ANGLES.map((deg) => (
           <line
@@ -71,7 +72,7 @@ export function UpNextWidget() {
         onClick={() => useWindows.getState().open("calendar")}
       >
         <span className="font-semibold text-[#ff3b30] text-[11px] uppercase">
-          {now.toLocaleDateString(undefined, { weekday: "long" })}
+          {now.toLocaleDateString(LOCALE, { weekday: "long" })}
         </span>
         <span className="font-light text-[40px] leading-none">{now.getDate()}</span>
         <span className="mt-auto truncate font-semibold text-[12px]">{next?.title ?? "No more events"}</span>

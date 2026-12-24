@@ -1,16 +1,21 @@
-import { Check, ChevronRight } from "lucide-react";
+import { Check, ChevronRight, type LucideIcon } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { menuIcon } from "./menuIcons";
 
 export interface MenuAction {
   label: string;
   shortcut?: string;
   disabled?: boolean;
   checked?: boolean;
+  /** Symbol before the label; the standard one for the label when left out, none when null. */
+  icon?: LucideIcon | null;
   /** Turns the row into a submenu that opens to its right. */
   items?: MenuItem[];
   onSelect?: () => void;
 }
 export type MenuItem = MenuAction | "sep";
+
+const iconOf = (item: MenuAction) => (item.icon === undefined ? menuIcon(item.label) : item.icon);
 
 interface Props {
   items: MenuItem[];
@@ -46,6 +51,11 @@ export function MenuList({ items, onClose, onBack, autoFocus = true, style, clas
     }
     if (r.bottom > window.innerHeight - 4) el.style.marginTop = `${window.innerHeight - 4 - r.bottom}px`;
   }, [submenu]);
+
+  // The check mark and symbol columns only take up room in menus that use them.
+  const actions = items.filter((item) => item !== "sep");
+  const checks = actions.some((item) => item.checked !== undefined);
+  const icons = actions.some((item) => iconOf(item));
 
   const highlight = (i: number) => {
     setActive(i);
@@ -90,11 +100,14 @@ export function MenuList({ items, onClose, onBack, autoFocus = true, style, clas
       onKeyDown={onKeyDown}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {items.map((item, i) =>
-        item === "sep" ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity
-          <hr key={`sep${i}`} className="mx-2 my-1 border-line" />
-        ) : (
+      {items.map((item, i) => {
+        if (item === "sep")
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity
+            <hr key={`sep${i}`} className="mx-2 my-1 border-line" />
+          );
+        const Icon = iconOf(item);
+        return (
           <div
             // biome-ignore lint/suspicious/noArrayIndexKey: labels can repeat (Dock menus list window titles)
             key={`${i}:${item.label}`}
@@ -108,7 +121,8 @@ export function MenuList({ items, onClose, onBack, autoFocus = true, style, clas
             onMouseLeave={() => setActive(-1)}
             onClick={() => select(item)}
           >
-            <span className="w-3">{item.checked && <Check size={12} />}</span>
+            {checks && <span className="w-3">{item.checked && <Check size={12} strokeWidth={2.75} />}</span>}
+            {icons && <span className="mr-0.5 w-4">{Icon && <Icon size={15} strokeWidth={1.9} />}</span>}
             <span className="flex-1 whitespace-nowrap">{item.label}</span>
             {item.shortcut && <span className="opacity-60 tracking-widest">{item.shortcut}</span>}
             {item.items && <ChevronRight size={13} className="opacity-60" />}
@@ -127,8 +141,8 @@ export function MenuList({ items, onClose, onBack, autoFocus = true, style, clas
               />
             )}
           </div>
-        ),
-      )}
+        );
+      })}
     </div>
   );
 }

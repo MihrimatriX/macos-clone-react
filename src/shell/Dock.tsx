@@ -1,24 +1,39 @@
 import { type MotionValue, motion, useMotionValue, useSpring, useTransform } from "motion/react";
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type DragEvent,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 import { getApp, visibleApps } from "../os/apps";
-import { APPLICATIONS, TRASH, useFs } from "../os/fs";
+import { confirmEmptyTrash } from "../os/fileops";
+import { APPLICATIONS, children as childrenOf, displayName, findChild, HOME, TRASH, useFs } from "../os/fs";
 import { activateApp } from "../os/hotkeys";
 import { useSettings } from "../os/settings";
 import { useSystem } from "../os/system";
-import { useWindows } from "../os/windows";
+import { openNode, useWindows } from "../os/windows";
 import { AppIcon } from "../ui/AppIcon";
-import { LaunchpadIcon, TrashIcon } from "../ui/AppIcons";
+import { AppsIcon, TrashIcon } from "../ui/AppIcons";
 import { allowDrop, dropInto } from "../ui/dnd";
+import { NodeGlyph } from "../ui/FileIcon";
 import type { MenuItem } from "../ui/Menu";
 
 interface ItemProps {
   label: string;
   pointer: MotionValue<number>;
   running?: boolean;
-  onClick: () => void;
+  onClick: (e: MouseEvent<HTMLElement>) => void;
   menu?: () => MenuItem[];
   onDrop?: (e: React.DragEvent) => void;
+  /** App id, for icons that can be dragged to another place in the Dock. */
+  appId?: string;
+  /** Its own panel is showing, so the name stays away. */
+  open?: boolean;
   children: ReactNode;
 }
 
@@ -35,7 +50,23 @@ function openDockMenu(e: MouseEvent<HTMLElement>, items: MenuItem[]) {
   useSystem.getState().openContextMenu({ ...at, preventDefault: () => e.preventDefault() }, items, position);
 }
 
-function DockItem({ label, pointer, running = false, onClick, menu, onDrop, children }: ItemProps) {
+const DRAG_TYPE = "application/x-dock";
+
+/** Moves an app to where another one is; the ones between shift along. */
+function reorder(appId: string, over: string) {
+  if (appId === over) return;
+  const { dockOrder, set } = useSettings.getState();
+  // Apps the saved order has never seen (App Store installs) sit at the end, as they do on screen.
+  const order = [...dockOrder, ...visibleApps().flatMap(({ id }) => (dockOrder.includes(id) ? [] : id))];
+  const rest = order.filter((id) => id !== appId);
+  const at = rest.indexOf(over) + (order.indexOf(appId) < order.indexOf(over) ? 1 : 0);
+  set({ dockOrder: [...rest.slice(0, at), appId, ...rest.slice(at)] });
+}
+
+/** The app being dragged along the Dock; dragover cannot read the payload, so it is kept here. */
+let dragged: string | null = null;
+
+function DockItem({ label, pointer, running = false, onClick, menu, onDrop, appId, open, children }: ItemProps) {
   const { size, magnify, position } = useSettings((s) => s.dock);
   const menuOpen = useSystem((s) => s.contextMenu !== null);
   const vertical = position !== "bottom";
@@ -80,12 +111,30 @@ function DockItem({ label, pointer, running = false, onClick, menu, onDrop, chil
       onAnimationComplete={() => setBounce(false)}
       onClick={onClick}
       onContextMenu={menu && ((e) => openDockMenu(e, menu()))}
-      onDragOver={onDrop && allowDrop}
+      draggable={appId !== undefined}
+      // motion types its own drag handlers over the DOM ones, hence the capture variant.
+      onDragStartCapture={(e: DragEvent<HTMLElement>) => {
+        if (!appId) return;
+        dragged = appId;
+        e.dataTransfer.setData(DRAG_TYPE, appId);
+        e.dataTransfer.effectAllowed = "move";
+      }}
+      onDragEndCapture={() => {
+        dragged = null;
+        // A drag swallows the mouse events that would have shrunk the icons again.
+        pointer.set(Number.POSITIVE_INFINITY);
+      }}
+      onDragOver={(e) => {
+        if (dragged && appId) {
+          e.preventDefault();
+          reorder(dragged, appId);
+        } else if (onDrop) allowDrop(e);
+      }}
       onDrop={onDrop}
     >
       <motion.span className="relative block shrink-0" style={{ width: scaled, height: scaled }}>
         {children}
-        {!menuOpen && (
+        {!menuOpen && !open && (
           <span
             className={`glass-thick pointer-events-none absolute hidden whitespace-nowrap rounded-full px-3 py-1 text-[13px] text-fg group-hover:block ${tooltip}`}
           >
@@ -159,7 +208,12 @@ export function Dock() {
   const [revealed, setRevealed] = useState(false);
   const vertical = dock.position !== "bottom";
   const { open, focus } = useWindows.getState();
-  const apps = visibleApps().filter((app) => !unpinned.includes(app.id) || runningIds.includes(app.id));
+  const order = useSettings((s) => s.dockOrder);
+  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
+  const apps = visibleApps()
+    .filter((app) => app.id !== "finder" && (!unpinned.includes(app.id) || runningIds.includes(app.id)))
+    .sort((a, b) => rank(a.id) - rank(b.id));
+  const finder = getApp("finder");
 
   const place = {
     bottom: "bottom-1 left-1/2 -translate-x-1/2 flex-row items-end",
@@ -193,12 +247,22 @@ export function Dock() {
           setRevealed(false);
         }}
       >
-        <DockItem label="Launchpad" pointer={pointer} onClick={() => useSystem.getState().toggle("launchpad")}>
-          <LaunchpadIcon />
+        <DockItem
+          label="Finder"
+          pointer={pointer}
+          running={runningIds.includes("finder")}
+          onClick={() => activateApp("finder")}
+          menu={() => appMenu("finder")}
+        >
+          <AppIcon app={finder} />
+        </DockItem>
+        <DockItem label="Apps" pointer={pointer} onClick={() => useSystem.getState().toggleSpotlight("apps")}>
+          <AppsIcon />
         </DockItem>
         {apps.map((app) => (
           <DockItem
             key={app.id}
+            appId={app.id}
             label={app.name}
             pointer={pointer}
             running={runningIds.includes(app.id)}
@@ -214,19 +278,104 @@ export function Dock() {
         {minimized.map((id) => (
           <MinimizedItem key={id} id={id} pointer={pointer} onClick={() => focus(id)} />
         ))}
+        <DownloadsStack pointer={pointer} />
         <DockItem
           label="Trash"
           pointer={pointer}
           onClick={() => open("finder", { dirId: TRASH })}
           menu={() => [
             { label: "Open", onSelect: () => open("finder", { dirId: TRASH }) },
-            { label: "Empty Trash", disabled: !trashFull, onSelect: () => useFs.getState().emptyTrash() },
+            { label: "Empty Trash", disabled: !trashFull, onSelect: () => confirmEmptyTrash(null) },
           ]}
           onDrop={(e) => dropInto(e, TRASH)}
         >
           <TrashIcon full={trashFull} />
         </DockItem>
       </nav>
+    </>
+  );
+}
+
+const STACK_W = 340;
+
+/** The Downloads stack: its newest files in a glass grid that opens over the Dock. */
+function DownloadsStack({ pointer }: { pointer: MotionValue<number> }) {
+  const nodes = useFs((s) => s.nodes);
+  const position = useSettings((s) => s.dock.position);
+  // Where the panel hangs, or null while it is closed.
+  const [at, setAt] = useState<CSSProperties | null>(null);
+  const folder = findChild(nodes, HOME, "Downloads");
+  if (!folder) return null;
+  const files = childrenOf(nodes, folder.id).sort((a, b) => b.modifiedAt - a.modifiedAt);
+  const toggle = (e: MouseEvent<HTMLElement>) => {
+    if (at) return setAt(null);
+    const icon = e.currentTarget.getBoundingClientRect();
+    const bar = e.currentTarget.closest("nav")?.getBoundingClientRect() ?? icon;
+    pointer.set(Number.POSITIVE_INFINITY);
+    setAt(
+      {
+        bottom: { left: icon.left + icon.width / 2 - STACK_W / 2, bottom: innerHeight - bar.top + 10 },
+        left: { left: bar.right + 10, bottom: innerHeight - icon.bottom },
+        right: { right: innerWidth - bar.left + 10, bottom: innerHeight - icon.bottom },
+      }[position],
+    );
+  };
+  const show = (id: string) => {
+    setAt(null);
+    openNode(id);
+  };
+  return (
+    <>
+      <DockItem
+        label="Downloads"
+        open={at !== null}
+        pointer={pointer}
+        onClick={toggle}
+        onDrop={(e) => dropInto(e, folder.id)}
+        menu={() => [{ label: "Open", onSelect: () => openNode(folder.id) }]}
+      >
+        <NodeGlyph node={folder} />
+      </DockItem>
+      {at &&
+        // Out of the Dock: inside its glass a panel cannot blur the desktop, nor catch clicks beyond the bar.
+        createPortal(
+          // React events bubble through portals; the Dock would magnify under a pointer that is not over it.
+          <div role="presentation" onMouseMove={(e) => e.stopPropagation()}>
+            <div className="fixed inset-0 z-[998]" onMouseDown={() => setAt(null)} />
+            <motion.section
+              aria-label="Downloads"
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.18, ease: [0.32, 0.72, 0, 1] }}
+              style={{ ...at, width: STACK_W }}
+              className="glass-thick fixed z-[1000] origin-bottom rounded-[26px] p-3"
+            >
+              <div className="flex items-center justify-between px-1.5 pb-2">
+                <b className="font-semibold text-[14px]">Downloads</b>
+                <button type="button" className="text-accent" onClick={() => show(folder.id)}>
+                  Open in Finder
+                </button>
+              </div>
+              <div className="grid max-h-[300px] grid-cols-4 gap-1 overflow-y-auto">
+                {files.map((node) => (
+                  <button
+                    key={node.id}
+                    type="button"
+                    className="flex flex-col items-center gap-1 rounded-[14px] p-1.5 text-[11px] hover:bg-hover"
+                    onClick={() => show(node.id)}
+                  >
+                    <span className="size-12">
+                      <NodeGlyph node={node} />
+                    </span>
+                    <span className="line-clamp-2 max-w-full break-words">{displayName(node)}</span>
+                  </button>
+                ))}
+              </div>
+              {!files.length && <p className="py-8 text-center text-muted">No Downloads</p>}
+            </motion.section>
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

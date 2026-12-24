@@ -183,9 +183,9 @@ export default function Maps({ win }: AppProps) {
     );
 
   return (
-    <div className="flex h-full bg-surface">
+    <div className="relative h-full">
       {sidebar && (
-        <nav className="titlebar sidebar m-2 flex w-[260px] shrink-0 flex-col rounded-[18px]">
+        <nav className="titlebar sidebar sidebar-over inset-y-2 left-2 z-[15] flex w-[260px] flex-col rounded-[18px]">
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 pt-[42px] pb-2">
             <form
               onSubmit={(e) => {
@@ -232,14 +232,14 @@ export default function Maps({ win }: AppProps) {
           </div>
         </nav>
       )}
-      <main className="relative min-w-0 flex-1">
+      <main className="absolute inset-0">
         <div className="titlebar toolbar absolute inset-x-0 top-0 z-10 gap-2">
           <button
             type="button"
             aria-label="Show Sidebar"
             className="tool glass"
             onClick={() => setSidebar(!sidebar)}
-            style={{ marginLeft: sidebar ? 0 : 76 }}
+            style={{ marginLeft: sidebar ? 264 : 76 }}
           >
             <PanelLeft />
           </button>
@@ -308,7 +308,9 @@ export default function Maps({ win }: AppProps) {
           )}
         </div>
         {pin && (
-          <div className="glass absolute bottom-4 left-4 z-10 flex items-center gap-3 rounded-[14px] p-3 pr-2">
+          <div
+            className={`glass absolute bottom-4 z-10 flex items-center gap-3 rounded-[18px] p-3 pr-2 ${sidebar ? "left-[284px]" : "left-4"}`}
+          >
             <div>
               <p className="font-semibold text-[13px]">{pin.name}</p>
               <p className="text-[11px] text-muted">{pin.detail || `${pin.lat.toFixed(4)}, ${pin.lon.toFixed(4)}`}</p>

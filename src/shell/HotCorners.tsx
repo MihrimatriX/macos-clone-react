@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { timeOf } from "../os/locale";
 import { type HotCorner, type HotCornerAction, useSettings } from "../os/settings";
 import { useSystem } from "../os/system";
 import { activeAppId, useWindows } from "../os/windows";
@@ -19,7 +20,7 @@ export function runHotCorner(action: HotCornerAction) {
     case "notifications":
       return system.toggle("notifications");
     case "launchpad":
-      return system.toggle("launchpad");
+      return system.toggleSpotlight("apps");
     case "screensaver":
       return system.setScreensaver(true);
     case "display-sleep":
@@ -126,7 +127,7 @@ export function ScreenSaver() {
         />
       ))}
       <p className="absolute bottom-[12vh] left-1/2 -translate-x-1/2 font-bold text-[9vw] text-white/80 tracking-tight tabular-nums">
-        {now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+        {timeOf(now)}
       </p>
     </motion.div>
   );

@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { getApp } from "../os/apps";
+import { timeOf } from "../os/locale";
 import { type Notice, useNotify } from "../os/notify";
 import { useSystem } from "../os/system";
 import { AppIcon } from "../ui/AppIcon";
@@ -18,9 +19,7 @@ function Card({ notice, onClick }: { notice: Notice; onClick?: () => void }) {
       <span className="min-w-0 flex-1">
         <span className="flex justify-between gap-2">
           <b className="truncate font-semibold">{notice.title}</b>
-          <span className="shrink-0 text-[11px] text-muted">
-            {new Date(notice.at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
-          </span>
+          <span className="shrink-0 text-[11px] text-muted">{timeOf(notice.at)}</span>
         </span>
         {notice.body && <span className="line-clamp-2 block">{notice.body}</span>}
       </span>
@@ -56,7 +55,7 @@ export function NotificationCenter() {
   if (!open) return null;
   return (
     <>
-      <div className="fixed inset-0 z-[2000]" onMouseDown={close} />
+      <div className="fixed inset-x-0 top-8 bottom-0 z-[2000]" onMouseDown={close} />
       <motion.aside
         aria-label="Notification Center"
         initial={{ x: 360 }}
@@ -64,7 +63,7 @@ export function NotificationCenter() {
         transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
         className="fixed top-9 right-2 bottom-2 z-[2001] flex w-[352px] flex-col gap-2 overflow-y-auto p-1.5"
       >
-        <div className="flex items-center justify-between px-2 py-1 text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.5)]">
+        <div className="flex items-center justify-between px-2 py-1 text-black/80 dark:text-white dark:[text-shadow:0_1px_3px_rgb(0_0_0/0.5)]">
           <h2 className="font-semibold text-[15px]">Notifications</h2>
           {history.length > 0 && (
             <button

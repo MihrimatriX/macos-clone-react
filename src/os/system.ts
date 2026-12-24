@@ -4,7 +4,9 @@ import type { DockPosition } from "./settings";
 
 export type Phase = "boot" | "login" | "desktop" | "sleep" | "off";
 /** Only one full-screen overlay or panel is visible at a time. */
-export type Overlay = "spotlight" | "launchpad" | "mission" | "control" | "notifications" | null;
+export type Overlay = "spotlight" | "mission" | "control" | "notifications" | "force-quit" | `extra:${string}` | null;
+/** Spotlight's views: everything, or one of the four it can browse (⌘1–⌘4). */
+export type SpotlightMode = "all" | "apps" | "files" | "actions" | "clipboard";
 
 interface ContextMenuState {
   x: number;
@@ -17,6 +19,7 @@ interface ContextMenuState {
 interface SystemState {
   phase: Phase;
   overlay: Overlay;
+  spotlight: SpotlightMode;
   /** Index into the ⌘Tab app list while the switcher is held open. */
   switcher: number | null;
   contextMenu: ContextMenuState | null;
@@ -29,6 +32,8 @@ interface SystemState {
   setScreensaver: (on: boolean) => void;
   setPhase: (phase: Phase) => void;
   toggle: (overlay: Exclude<Overlay, null>) => void;
+  /** Opens Spotlight in a view, or closes it when that view is already up. */
+  toggleSpotlight: (mode: SpotlightMode) => void;
   showAppWindows: (appId: string) => void;
   closeOverlay: () => void;
   setSwitcher: (index: number | null) => void;
@@ -43,6 +48,7 @@ interface SystemState {
 export const useSystem = create<SystemState>()((set) => ({
   phase: "boot",
   overlay: null,
+  spotlight: "all",
   switcher: null,
   contextMenu: null,
   expose: null,
@@ -54,6 +60,15 @@ export const useSystem = create<SystemState>()((set) => ({
   toggle: (overlay) =>
     set((s) => ({
       overlay: s.overlay === overlay ? null : overlay,
+      spotlight: "all",
+      contextMenu: null,
+      expose: null,
+      showDesktop: false,
+    })),
+  toggleSpotlight: (mode) =>
+    set((s) => ({
+      overlay: s.overlay === "spotlight" && s.spotlight === mode ? null : "spotlight",
+      spotlight: mode,
       contextMenu: null,
       expose: null,
       showDesktop: false,

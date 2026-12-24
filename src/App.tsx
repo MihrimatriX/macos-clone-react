@@ -3,24 +3,30 @@ import { useShallow } from "zustand/react/shallow";
 import { useReminders } from "./apps/calendar/store";
 import { useReminderAlerts } from "./apps/reminders/store";
 import { useAlarms } from "./apps/store/clockStore";
+import { useClipboardHistory } from "./os/clipboard";
 import { useHotkeys } from "./os/hotkeys";
-import { useIsDark, useSettings } from "./os/settings";
+import { useIconLook, useIsDark, useSettings } from "./os/settings";
 import { useSystem } from "./os/system";
+import { useCountdownAlert } from "./os/timer";
+import { WALLPAPERS } from "./os/wallpapers";
 import { useWindows } from "./os/windows";
 import { AppSwitcher } from "./shell/AppSwitcher";
 import { Boot, Dark } from "./shell/Boot";
+import { CallHud } from "./shell/CallHud";
 import { ContextMenu } from "./shell/ContextMenu";
 import { ControlCenter } from "./shell/ControlCenter";
+import { CustomizeFolder } from "./shell/CustomizeFolder";
 import { Desktop } from "./shell/Desktop";
 import { Dock } from "./shell/Dock";
+import { ForceQuit } from "./shell/ForceQuit";
 import { HotCorners, ScreenSaver } from "./shell/HotCorners";
-import { Launchpad } from "./shell/Launchpad";
+import { Hud } from "./shell/Hud";
 import { Login } from "./shell/Login";
 import { MenuBar } from "./shell/MenuBar";
 import { MissionControl } from "./shell/MissionControl";
 import { NotificationCenter, Toasts } from "./shell/Notifications";
 import { QuickLook } from "./shell/QuickLook";
-import { Spotlight } from "./shell/Spotlight";
+import { Spotlight } from "./shell/spotlight/Spotlight";
 import { Window } from "./shell/Window";
 import { ScreenDialogs } from "./ui/Dialogs";
 
@@ -101,11 +107,14 @@ function Session() {
       <WindowLayer />
       <MenuBar />
       <Dock />
-      <Launchpad />
       <Spotlight />
       <ControlCenter />
       <NotificationCenter />
       <Toasts />
+      <CallHud />
+      <Hud />
+      <ForceQuit />
+      <CustomizeFolder />
       <AppSwitcher />
       <QuickLook />
       <HotCorners />
@@ -116,9 +125,32 @@ function Session() {
   );
 }
 
+/** Publishes the Appearance settings to CSS, as attributes and variables on the root element. */
+function useTheme(dark: boolean) {
+  const { accent, iconTint, folderColor, highlight, glass, sidebarSize, scrollBars, tintWindows } = useSettings();
+  const wallpaper = useSettings((s) => WALLPAPERS[s.wallpaper] ?? WALLPAPERS[0]);
+  const icons = useIconLook();
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("dark", dark);
+    Object.assign(root.dataset, { icons, glass, sidebar: sidebarSize, scrollbars: scrollBars });
+    const vars: Record<string, string> = {
+      "--accent": accent,
+      "--icon-tint": iconTint || accent,
+      // Tinted icons colour the folders too.
+      "--folder": icons.startsWith("tinted") ? iconTint || accent : folderColor,
+      "--highlight-color": highlight || accent,
+      "--wall": tintWindows ? (wallpaper?.tint ?? "") : "",
+    };
+    for (const [name, value] of Object.entries(vars)) {
+      if (value) root.style.setProperty(name, value);
+      else root.style.removeProperty(name);
+    }
+  }, [dark, icons, glass, sidebarSize, scrollBars, accent, iconTint, folderColor, highlight, tintWindows, wallpaper]);
+}
+
 export function App() {
   const dark = useIsDark();
-  const accent = useSettings((s) => s.accent);
   const brightness = useSettings((s) => s.brightness);
   const nightShift = useSettings((s) => (s.nightShift ? s.nightShiftWarmth : 0));
   const narrow = useSyncExternalStore(onResize, () => window.innerWidth < 1024);
@@ -126,13 +158,9 @@ export function App() {
   useReminders();
   useReminderAlerts();
   useAlarms();
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
-  useEffect(() => {
-    document.documentElement.style.setProperty("--accent", accent);
-  }, [accent]);
+  useCountdownAlert();
+  useClipboardHistory();
+  useTheme(dark);
 
   return (
     <div

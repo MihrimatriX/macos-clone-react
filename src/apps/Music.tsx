@@ -8,6 +8,7 @@ import {
   Plus,
   Repeat,
   Repeat1,
+  Search,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -229,7 +230,7 @@ export default function Music({ win }: AppProps) {
 
   return (
     <div
-      className="flex h-full bg-surface"
+      className="flex h-full"
       onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
       onDrop={(e) => {
         if (!e.dataTransfer.files.length) return;
@@ -237,106 +238,46 @@ export default function Music({ win }: AppProps) {
         importFiles(e.dataTransfer.files);
       }}
     >
-      <aside className="sidebar flex w-52 shrink-0 flex-col gap-3 overflow-y-auto px-2 pt-[52px] pb-3">
-        <input
-          type="search"
-          aria-label="Search"
-          placeholder="Search"
-          className="mx-1 h-7 rounded-[7px] bg-hover px-2.5 text-[13px] outline-none"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <div>
-          <p className="px-2 pb-1 font-semibold text-[11px] text-muted">Library</p>
-          {sideItem("recent", "Recently Added", <Clock size={15} />)}
-          {sideItem("library", "Songs", <Music2 size={15} />)}
-        </div>
-        <div>
-          <p className="flex items-center px-2 pb-1 font-semibold text-[11px] text-muted">
-            <span className="flex-1">Playlists</span>
-            <button type="button" aria-label="New Playlist" className="hover:text-fg" onClick={() => newPlaylist()}>
-              <Plus size={13} />
-            </button>
-          </p>
-          {playlists.map((p) => (
-            <div key={p.id}>{sideItem(p.id, p.name, <ListMusic size={15} />)}</div>
-          ))}
+      <aside className="titlebar sidebar m-2 flex w-[208px] shrink-0 flex-col rounded-[18px]">
+        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-2 pt-[42px] pb-2">
+          <label className="search-field">
+            <Search size={14} className="shrink-0" />
+            <input
+              type="search"
+              aria-label="Search"
+              placeholder="Search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <div>
+            <p className="px-2 pb-1 font-semibold text-[11px] text-muted">Library</p>
+            {sideItem("recent", "Recently Added", <Clock size={15} />)}
+            {sideItem("library", "Songs", <Music2 size={15} />)}
+          </div>
+          <div>
+            <p className="flex items-center px-2 pb-1 font-semibold text-[11px] text-muted">
+              <span className="flex-1">Playlists</span>
+              <button type="button" aria-label="New Playlist" className="hover:text-fg" onClick={() => newPlaylist()}>
+                <Plus size={13} />
+              </button>
+            </p>
+            {playlists.map((p) => (
+              <div key={p.id}>{sideItem(p.id, p.name, <ListMusic size={15} />)}</div>
+            ))}
+          </div>
         </div>
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col shadow-[-0.5px_0_0_var(--line)]">
-        <header className="titlebar toolbar gap-2 pl-3">
-          <div className="flex items-center">
-            <button
-              type="button"
-              aria-label="Shuffle"
-              aria-pressed={shuffle}
-              className={`tool ${shuffle ? "text-accent" : "text-muted"}`}
-              onClick={() => music.setShuffle(!shuffle)}
-            >
-              <Shuffle />
-            </button>
-            <button type="button" aria-label="Previous" className="tool" onClick={() => music.skip(-1)}>
-              <SkipBack className="fill-current" />
-            </button>
-            <button type="button" aria-label={playing ? "Pause" : "Play"} className="tool" onClick={music.toggle}>
-              {playing ? <Pause className="fill-current" /> : <Play className="fill-current" />}
-            </button>
-            <button type="button" aria-label="Next" className="tool" onClick={() => music.skip(1)}>
-              <SkipForward className="fill-current" />
-            </button>
-            <button
-              type="button"
-              aria-label={`Repeat ${repeat}`}
-              aria-pressed={repeat !== "off"}
-              className={`tool ${repeat === "off" ? "text-muted" : "text-accent"}`}
-              onClick={music.cycleRepeat}
-            >
-              {repeat === "one" ? <Repeat1 /> : <Repeat />}
-            </button>
-          </div>
-          <div className="mx-auto flex h-10 w-full max-w-md min-w-0 items-center gap-2.5 overflow-hidden rounded-[7px] bg-hover pr-3 shadow-[inset_0_0_0_0.5px_var(--line)]">
-            <Artwork name={current?.name} className="h-full" />
-            <div className="flex min-w-0 flex-1 flex-col items-center">
-              <p className="w-full truncate text-center font-medium text-xs">
-                {current ? stripExtension(current.name) : "Not Playing"}
-              </p>
-              <div className="flex w-full items-center gap-2 text-[10px] text-muted tabular-nums">
-                {clock(time)}
-                <Slider
-                  label="Seek"
-                  className="flex-1"
-                  min={0}
-                  max={duration || 1}
-                  step={0.1}
-                  value={time}
-                  onChange={music.seek}
-                />
-                {clock(duration)}
-              </div>
-            </div>
-          </div>
-          <span className="flex items-center gap-1.5 text-muted">
-            <Volume2 size={15} />
-            <Slider label="Volume" className="w-20" value={volume} onChange={music.setVolume} />
-          </span>
-          <button
-            type="button"
-            aria-label="Playing Next"
-            aria-pressed={upNext}
-            className={`tool ${upNext ? "text-accent" : ""}`}
-            onClick={() => setUpNext(!upNext)}
-          >
-            <ListMusic />
-          </button>
-        </header>
+      <div className="relative flex min-w-0 flex-1 flex-col bg-surface">
+        <div className="titlebar absolute inset-x-0 top-0 z-10 h-11" />
         <div className="flex min-h-0 flex-1">
-          <div className="@container min-w-0 flex-1 overflow-y-auto px-6 pt-5 pb-3">
+          <div className="@container min-w-0 flex-1 overflow-y-auto px-6 pt-11 pb-24">
             <div className="mb-4 flex items-end gap-4">
               {playlist && <Artwork name={playlist.name} className="size-24 rounded-[10px] shadow-md [&_svg]:size-9" />}
               <div>
                 <h1 className="font-bold text-[26px]">{title}</h1>
                 <p className="text-muted text-xs">
-                  {listed.length} songs
+                  {listed.length} {listed.length === 1 ? "song" : "songs"}
                   {playlist ? " · Drag songs here from Songs" : " · Double-click to play · Drop audio files to import"}
                 </p>
                 {listed.length > 0 && (
@@ -396,7 +337,10 @@ export default function Music({ win }: AppProps) {
             })}
           </div>
           {upNext && (
-            <aside aria-label="Playing Next" className="w-64 shrink-0 overflow-y-auto border-line border-l p-3">
+            <aside
+              aria-label="Playing Next"
+              className="w-64 shrink-0 overflow-y-auto border-line border-l p-3 pt-11 pb-24"
+            >
               <h2 className="mb-2 font-bold text-[15px]">Playing Next</h2>
               {queue.length === 0 && <p className="text-muted text-xs">Nothing queued.</p>}
               {queue.slice(index).map((id, i) => {
@@ -418,6 +362,72 @@ export default function Music({ win }: AppProps) {
             </aside>
           )}
         </div>
+        {/* Tahoe's player: a glass capsule floating over the bottom of the library. */}
+        <footer className="player-bar">
+          <div className="flex items-center">
+            <button
+              type="button"
+              aria-label="Shuffle"
+              aria-pressed={shuffle}
+              className={`tool ${shuffle ? "text-accent" : "text-muted"}`}
+              onClick={() => music.setShuffle(!shuffle)}
+            >
+              <Shuffle />
+            </button>
+            <button type="button" aria-label="Previous" className="tool" onClick={() => music.skip(-1)}>
+              <SkipBack className="fill-current" />
+            </button>
+            <button type="button" aria-label={playing ? "Pause" : "Play"} className="tool" onClick={music.toggle}>
+              {playing ? <Pause className="fill-current" /> : <Play className="fill-current" />}
+            </button>
+            <button type="button" aria-label="Next" className="tool" onClick={() => music.skip(1)}>
+              <SkipForward className="fill-current" />
+            </button>
+            <button
+              type="button"
+              aria-label={`Repeat ${repeat}`}
+              aria-pressed={repeat !== "off"}
+              className={`tool ${repeat === "off" ? "text-muted" : "text-accent"}`}
+              onClick={music.cycleRepeat}
+            >
+              {repeat === "one" ? <Repeat1 /> : <Repeat />}
+            </button>
+          </div>
+          <div className="mx-auto flex w-full min-w-0 max-w-md items-center gap-3">
+            <Artwork name={current?.name} className="size-10 rounded-[8px]" />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <p className="w-full truncate font-semibold text-xs">
+                {current ? stripExtension(current.name) : "Not Playing"}
+              </p>
+              <div className="flex w-full items-center gap-2 text-[10px] text-muted tabular-nums">
+                {clock(time)}
+                <Slider
+                  label="Seek"
+                  className="flex-1"
+                  min={0}
+                  max={duration || 1}
+                  step={0.1}
+                  value={time}
+                  onChange={music.seek}
+                />
+                {clock(duration)}
+              </div>
+            </div>
+          </div>
+          <span className="flex items-center gap-1.5 text-muted">
+            <Volume2 size={15} />
+            <Slider label="Volume" className="w-20" value={volume} onChange={music.setVolume} />
+          </span>
+          <button
+            type="button"
+            aria-label="Playing Next"
+            aria-pressed={upNext}
+            className={`tool ${upNext ? "text-accent" : ""}`}
+            onClick={() => setUpNext(!upNext)}
+          >
+            <ListMusic />
+          </button>
+        </footer>
       </div>
       <input
         ref={fileInput}

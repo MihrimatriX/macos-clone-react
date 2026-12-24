@@ -10,20 +10,25 @@ import {
   Moon,
   Palette,
   PanelBottom,
+  PanelTop,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   UserRound,
   Volume2,
   Wifi,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { AppProps } from "../../os/apps";
+import { findPanes } from "../../os/panes";
 import { useSettings } from "../../os/settings";
 import { useWindows } from "../../os/windows";
 import { Avatar } from "../../ui/Avatar";
 import { Sidebar } from "../../ui/Sidebar";
 import { ResetPane, UsersPane } from "./account";
-import { AppearancePane, DockPane, WallpaperPane } from "./panes";
+import { AppearancePane } from "./appearance";
+import { ControlCenterPane, MenuBarPane, SpotlightPane } from "./desktop";
+import { DockPane, WallpaperPane } from "./panes";
 import {
   BluetoothPane,
   DisplaysPane,
@@ -51,8 +56,11 @@ const PANES: Record<string, Pane> = {
   Bluetooth: { icon: Bluetooth, color: "#007aff", Content: BluetoothPane, section: 0 },
   General: { icon: Cog, color: "#8e8e93", Content: GeneralPane, section: 1 },
   Appearance: { icon: Palette, color: "#1c1c1e", Content: AppearancePane, section: 1 },
+  "Control Center": { icon: SlidersHorizontal, color: "#8e8e93", Content: ControlCenterPane, section: 1 },
   "Desktop & Dock": { icon: PanelBottom, color: "#1c1c1e", Content: DockPane, section: 1 },
   Displays: { icon: Monitor, color: "#007aff", Content: DisplaysPane, section: 1 },
+  "Menu Bar": { icon: PanelTop, color: "#1c1c1e", Content: MenuBarPane, section: 1 },
+  Spotlight: { icon: Search, color: "#8e8e93", Content: SpotlightPane, section: 1 },
   Wallpaper: { icon: Image, color: "#30b0c7", Content: WallpaperPane, section: 1 },
   Notifications: { icon: Bell, color: "#ff3b30", Content: NotificationsPane, section: 2 },
   Sound: { icon: Volume2, color: "#ff2d55", Content: SoundPane, section: 2 },
@@ -70,8 +78,9 @@ export default function Settings({ win }: AppProps) {
   const Content = PANES[pane]?.Content ?? (() => null);
   const show = (id: string) => useWindows.getState().update(win.id, { props: { ...win.props, pane: id } });
 
+  const found = findPanes(query);
   const items = Object.entries(PANES)
-    .filter(([id]) => id.toLowerCase().includes(query.toLowerCase()))
+    .filter(([id]) => found.includes(id))
     .map(([id, { icon: Icon, color, section }]) => ({
       section,
       id,

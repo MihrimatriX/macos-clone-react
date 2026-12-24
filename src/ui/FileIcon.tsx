@@ -9,7 +9,7 @@ import {
   Music,
   Trash2,
 } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import { type CSSProperties, type ReactNode, useId } from "react";
 import { getApp } from "../os/apps";
 import { APPLICATIONS, DESKTOP, displayName, type FsNode, fileUrl, HOME, TAGS, TRASH } from "../os/fs";
 import { AppIcon } from "./AppIcon";
@@ -24,21 +24,27 @@ const FOLDER_GLYPHS: Record<string, LucideIcon> = {
   Music,
 };
 
-/** Two-tone macOS folder; well-known folders get an embossed glyph. */
-function FolderIcon({ glyph: Glyph }: { glyph?: LucideIcon }) {
+/**
+ * Two-tone macOS folder; well-known folders get an embossed glyph, customised ones an emoji. The colour is
+ * the folder's tag, else the one set in Appearance (--folder), else the standard blue.
+ */
+function FolderIcon({ glyph: Glyph, tag, emblem }: { glyph?: LucideIcon; tag?: string; emblem?: string }) {
   // useId contains characters that are not valid inside url(#…).
   const id = useId().replace(/[^\w]/g, "");
   return (
-    <div className="relative size-full">
+    <div
+      className="@container relative size-full"
+      style={{ "--f": (tag && TAGS[tag]) || "var(--folder, #62b7f6)" } as CSSProperties}
+    >
       <svg viewBox="0 0 64 56" className="size-full drop-shadow-[0_1px_1px_rgb(0_0_0/0.18)]" aria-hidden="true">
         <defs>
           <linearGradient id={`${id}b`} x2="0" y2="1">
-            <stop offset="0" stopColor="#5aaef0" />
-            <stop offset="1" stopColor="#3a8fde" />
+            <stop offset="0" style={{ stopColor: "color-mix(in srgb, var(--f), black 8%)" }} />
+            <stop offset="1" style={{ stopColor: "color-mix(in srgb, var(--f), black 26%)" }} />
           </linearGradient>
           <linearGradient id={`${id}f`} x2="0" y2="1">
-            <stop offset="0" stopColor="#92d3ff" />
-            <stop offset="1" stopColor="#62b7f6" />
+            <stop offset="0" style={{ stopColor: "color-mix(in srgb, var(--f), white 34%)" }} />
+            <stop offset="1" style={{ stopColor: "var(--f)" }} />
           </linearGradient>
         </defs>
         <path
@@ -48,9 +54,14 @@ function FolderIcon({ glyph: Glyph }: { glyph?: LucideIcon }) {
         <path d="M3 19a4 4 0 0 1 4-4h50a4 4 0 0 1 4 4v29a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z" fill={`url(#${id}f)`} />
         <path d="M7 15.5h50" stroke="white" strokeOpacity=".45" />
       </svg>
-      {Glyph && (
+      {emblem && (
+        <span className="absolute top-[58%] left-1/2 -translate-x-1/2 -translate-y-1/2 text-[36cqw] leading-none">
+          {emblem}
+        </span>
+      )}
+      {Glyph && !emblem && (
         <Glyph
-          className="absolute top-[60%] left-1/2 size-[32%] -translate-x-1/2 -translate-y-1/2 text-[#2f7fc8] opacity-60"
+          className="absolute top-[60%] left-1/2 size-[32%] -translate-x-1/2 -translate-y-1/2 text-[color-mix(in_srgb,var(--f),black_42%)] opacity-70"
           strokeWidth={2.25}
         />
       )}
@@ -96,7 +107,11 @@ export function NodeGlyph({ node }: { node: FsNode }) {
   if (node.id === TRASH) return <Trash2 className="size-full p-[10%] text-muted" strokeWidth={1.25} />;
   if (node.kind === "dir")
     return (
-      <FolderIcon glyph={FOLDER_GLYPHS[node.id] ?? (node.parentId === HOME ? FOLDER_GLYPHS[node.name] : undefined)} />
+      <FolderIcon
+        glyph={FOLDER_GLYPHS[node.id] ?? (node.parentId === HOME ? FOLDER_GLYPHS[node.name] : undefined)}
+        tag={node.tags?.[0]}
+        emblem={node.emblem}
+      />
     );
   if (node.mime === "application/x-app") return <AppIcon app={getApp(node.content)} />;
   if (node.mime.startsWith("image/"))
@@ -182,7 +197,7 @@ interface Props {
 export function FileIcon({ node, selected, renaming, onRenamed, onDesktop = false }: Props) {
   const iconBg = onDesktop ? "bg-black/25" : "bg-selected";
   const labelTone = onDesktop
-    ? "font-medium text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.7),0_0_8px_rgb(0_0_0/0.45)]"
+    ? "font-medium text-white [text-shadow:0_0_2px_rgb(0_0_0/0.75),0_1px_3px_rgb(0_0_0/0.75),0_0_10px_rgb(0_0_0/0.5)]"
     : "";
   return (
     <div className="flex w-[92px] flex-col items-center gap-1">

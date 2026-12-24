@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { FAHRENHEIT, LOCALE } from "./locale";
 
 /*
  * Forecast from Open-Meteo (free, no API key). The city comes from the time zone name, so no location
@@ -48,7 +49,7 @@ async function fetchWeather(): Promise<Weather> {
   const place = geo.results?.[0];
   if (!place) throw new Error("unknown city");
 
-  const unit = navigator.language === "en-US" ? "&temperature_unit=fahrenheit" : "";
+  const unit = FAHRENHEIT ? "&temperature_unit=fahrenheit" : "";
   const f = await json<ForecastResponse>(
     `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}` +
       "&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,is_day" +
@@ -58,7 +59,7 @@ async function fetchWeather(): Promise<Weather> {
   // Times are local ISO strings like "2026-10-04T11:00", so string comparison orders them.
   const now = f.hourly.time.findIndex((t) => t >= f.current.time.slice(0, 13));
   const hours = f.hourly.time.slice(now + 1, now + 7).map((t, k) => ({
-    label: new Date(t).toLocaleTimeString(undefined, { hour: "numeric" }),
+    label: new Date(t).toLocaleTimeString(LOCALE, { hour: "numeric" }),
     temp: Math.round(f.hourly.temperature_2m[now + 1 + k] ?? 0),
     code: f.hourly.weather_code[now + 1 + k] ?? 0,
     day: f.hourly.is_day[now + 1 + k] === 1,

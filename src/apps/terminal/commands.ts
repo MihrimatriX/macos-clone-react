@@ -1,5 +1,6 @@
 import { APPS } from "../../os/apps";
 import { children, type FsNode, formatSize, isText, pathOf, resolve, sizeOf, useFs } from "../../os/fs";
+import { LOCALE } from "../../os/locale";
 
 /** A running window, as `ps` lists it and `kill` ends it. */
 export interface Process {
@@ -139,7 +140,7 @@ const COMMANDS: Record<string, Command> = {
   uptime: (_, sh) => {
     const mins = Math.floor(performance.now() / 60000);
     sh.print(
-      `${new Date().toLocaleTimeString()}  up ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, "0")}, 1 user`,
+      `${new Date().toLocaleTimeString(LOCALE)}  up ${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, "0")}, 1 user`,
     );
   },
   which: (args, sh) => {

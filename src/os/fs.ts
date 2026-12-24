@@ -19,8 +19,10 @@ export interface FsNode {
   origin?: string;
   /** Desktop icon position. */
   pos?: { x: number; y: number };
-  /** Finder colour tags, by name (see TAGS). */
+  /** Finder colour tags, by name (see TAGS); a folder takes the colour of its first tag. */
   tags?: string[];
+  /** An emoji shown on a folder (Customize Folder…). */
+  emblem?: string;
 }
 
 /** Finder's colour tags. */
@@ -175,6 +177,7 @@ interface FsState {
   emptyTrash: () => void;
   setPos: (id: string, pos: FsNode["pos"]) => void;
   setTags: (id: string, tags: string[]) => void;
+  setEmblem: (id: string, emblem: string | undefined) => void;
   importFile: (parentId: string, file: File) => Promise<string>;
 }
 
@@ -294,6 +297,11 @@ export const useFs = create<FsState>()(
           if (node) set((s) => ({ nodes: { ...s.nodes, [id]: { ...node, tags: tags.length ? tags : undefined } } }));
         },
 
+        setEmblem: (id, emblem) => {
+          const node = get().nodes[id];
+          if (node) set((s) => ({ nodes: { ...s.nodes, [id]: { ...node, emblem } } }));
+        },
+
         importFile: async (parentId, file) => {
           const asText = /^text\/|svg|json/.test(file.type || mimeOf(file.name));
           const content = await readAs(file, asText);
@@ -305,11 +313,11 @@ export const useFs = create<FsState>()(
       name: "fs",
       storage: createJSONStorage(() => (typeof indexedDB === "undefined" ? localStorage : idbStorage)),
       partialize: (s) => ({ nodes: s.nodes }),
-      version: 2,
+      version: 3,
       migrate: (persisted, version) => {
         const state = persisted as { nodes: Nodes };
         const withExtras = version < 1 ? addDesktopExtras(state.nodes) : state.nodes;
-        return { nodes: version < 2 ? addMissingApps(withExtras, mimeOf) : withExtras };
+        return { nodes: version < 3 ? addMissingApps(withExtras, mimeOf) : withExtras };
       },
     },
   ),

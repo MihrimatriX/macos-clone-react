@@ -1,89 +1,18 @@
 import { ArrowUp, Pin, Search, SquarePen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
 import type { AppProps } from "../../os/apps";
-import { type Contact, fullName, useContacts } from "../../os/contacts";
+import { fullName, useContacts } from "../../os/contacts";
 import { confirm } from "../../os/dialogs";
-import { notify } from "../../os/notify";
+import { DEFAULT_24H, hourStyle, LOCALE, timeOf } from "../../os/locale";
 import { useSystem } from "../../os/system";
-import { useCommand, useWindows } from "../../os/windows";
+import { useCommand } from "../../os/windows";
 import { ContactAvatar } from "../../ui/ContactAvatar";
-
-interface Bubble {
-  id: string;
-  mine: boolean;
-  text: string;
-  at: number;
-}
-interface Conversation {
-  id: string;
-  contactId: string;
-  bubbles: Bubble[];
-  pinned: boolean;
-  unread: boolean;
-}
-
-const ago = (minutes: number) => Date.now() - minutes * 60_000;
-const bubble = (mine: boolean, text: string, minutes: number): Bubble => ({
-  id: crypto.randomUUID(),
-  mine,
-  text,
-  at: ago(minutes),
-});
-
-const useMessages = create<{ conversations: Conversation[] }>()(
-  persist(
-    () => ({
-      conversations: [
-        {
-          id: "m-ada",
-          contactId: "c-ada",
-          pinned: true,
-          unread: true,
-          bubbles: [
-            bubble(false, "Kahve içelim mi bu akşam? ☕️", 190),
-            bubble(true, "Olur! Moda'da mı?", 185),
-            bubble(false, "Evet, 7 gibi. Yeni macOS'u da göster bana 😄", 12),
-          ],
-        },
-        {
-          id: "m-sam",
-          contactId: "c-sam",
-          pinned: false,
-          unread: false,
-          bubbles: [bubble(false, "Did you get the slides?", 60 * 26), bubble(true, "Yes, looks great 👍", 60 * 25)],
-        },
-        {
-          id: "m-yuki",
-          contactId: "c-yuki",
-          pinned: false,
-          unread: false,
-          bubbles: [bubble(false, "The new icons are ready for review.", 60 * 50)],
-        },
-      ] as Conversation[],
-    }),
-    { name: "messages" },
-  ),
-);
-
-/** Canned replies so conversations feel alive; nothing leaves the browser. */
-function replyTo(text: string, contact: Contact) {
-  const t = text.toLowerCase();
-  if (/\?$/.test(t.trim()))
-    return ["Good question, let me check 🤔", "Hmm, I think so!", "Not sure yet, I'll tell you later."];
-  if (/(merhaba|selam|hello|hi\b|hey)/.test(t)) return [`Hey! 👋`, `Selam! Nasılsın?`];
-  if (/(teşekkür|sağ ol|thanks|thank you)/.test(t)) return ["Rica ederim 😊", "Anytime!"];
-  if (/(toplantı|meeting|call)/.test(t)) return ["Takvime ekledim 📅", "Works for me, send an invite."];
-  return [`😄`, "Sounds good!", "Tamamdır 👍", `Got it${contact.first ? `, ${contact.first}` : ""}.`, "Haha, aynen."];
-}
+import { type Conversation, conversationWith, sendMessage, useMessages, useTyping } from "./store";
 
 const time = (t: number) => {
   const d = new Date(t);
   const today = new Date().toDateString() === d.toDateString();
-  return today
-    ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  return today ? timeOf(d) : d.toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
 };
 
 export default function Messages({ win }: AppProps) {
@@ -92,7 +21,7 @@ export default function Messages({ win }: AppProps) {
   const [activeId, setActiveId] = useState<string | null>(conversations[0]?.id ?? null);
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
-  const [typing, setTyping] = useState<string | null>(null);
+  const typing = useTyping((t) => t.typing);
   const [picking, setPicking] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const openContextMenu = useSystem((s) => s.openContextMenu);
@@ -121,6 +50,12 @@ export default function Messages({ win }: AppProps) {
       ),
     }));
 
+  // Phone and Contacts open Messages on a person.
+  const asked = win.props.contactId;
+  useEffect(() => {
+    if (asked) setActiveId(conversationWith(asked));
+  }, [asked]);
+
   // Opening a conversation marks it read.
   // biome-ignore lint/correctness/useExhaustiveDependencies: patch is a plain helper
   useEffect(() => {
@@ -134,37 +69,12 @@ export default function Messages({ win }: AppProps) {
   const send = () => {
     const text = draft.trim();
     if (!text || !active) return;
-    const id = active.id;
-    const contact = contactOf(active);
-    patch(id, (c) => ({ bubbles: [...c.bubbles, { id: crypto.randomUUID(), mine: true, text, at: Date.now() }] }));
+    sendMessage(active.id, text);
     setDraft("");
-    setTimeout(() => setTyping(id), 700);
-    setTimeout(
-      () => {
-        const options = replyTo(text, contact);
-        const reply = options[Math.floor(Math.random() * options.length)] ?? "👍";
-        setTyping((t) => (t === id ? null : t));
-        const focused = useWindows.getState().focusedId === win.id && useMessages.getState().conversations.length > 0;
-        patch(id, (c) => ({
-          bubbles: [...c.bubbles, { id: crypto.randomUUID(), mine: false, text: reply, at: Date.now() }],
-          unread: !focused,
-        }));
-        if (!focused) notify("messages", fullName(contact), reply);
-      },
-      1800 + Math.random() * 1500,
-    );
   };
 
   const startWith = (contactId: string) => {
-    const existing = conversations.find((c) => c.contactId === contactId);
-    if (existing) setActiveId(existing.id);
-    else {
-      const id = crypto.randomUUID();
-      useMessages.setState((s) => ({
-        conversations: [{ id, contactId, bubbles: [], pinned: false, unread: false }, ...s.conversations],
-      }));
-      setActiveId(id);
-    }
+    setActiveId(conversationWith(contactId));
     setPicking(false);
   };
   const remove = async (id: string) => {
@@ -182,7 +92,7 @@ export default function Messages({ win }: AppProps) {
 
   const contact = active ? contactOf(active) : null;
   return (
-    <div className="flex h-full bg-surface">
+    <div className="flex h-full">
       <nav className="titlebar sidebar m-2 flex w-[260px] shrink-0 flex-col rounded-[18px]">
         <div className="flex min-h-0 flex-1 flex-col px-2 pt-[42px] pb-2">
           <div className="mb-2 flex items-center gap-1.5">
@@ -247,7 +157,7 @@ export default function Messages({ win }: AppProps) {
           </div>
         </div>
       </nav>
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="flex min-w-0 flex-1 flex-col bg-surface">
         <div className="titlebar toolbar justify-center">
           {picking ? (
             <label className="flex items-center gap-2 text-[13px]">
@@ -290,7 +200,11 @@ export default function Messages({ win }: AppProps) {
               <div key={b.id} className="contents">
                 {gap && (
                   <p className="my-2 text-center text-[11px] text-muted">
-                    {new Date(b.at).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })}
+                    {new Date(b.at).toLocaleString(LOCALE, {
+                      weekday: "short",
+                      hour: hourStyle(DEFAULT_24H),
+                      minute: "2-digit",
+                    })}
                   </p>
                 )}
                 <p

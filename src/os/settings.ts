@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { DEFAULT_24H } from "./locale";
 
 export type Appearance = "light" | "dark" | "auto";
 export type DockPosition = "bottom" | "left" | "right";
@@ -12,6 +13,21 @@ export interface DockSettings {
   position: DockPosition;
   autohide: boolean;
 }
+
+/** Tahoe's Icon & widget styles. */
+export type IconStyle = "default" | "dark" | "clear" | "tinted";
+/** Which variant of a Dark, Clear or Tinted icon style shows; "auto" follows the appearance. */
+export type IconShade = "auto" | "light" | "dark";
+export type GlassLook = "clear" | "tinted";
+export type SidebarSize = "small" | "medium" | "large";
+export type MenuBarHide = "always" | "desktop" | "fullscreen" | "never";
+
+/** A Control Center module and how many cells it spans, e.g. "2x1". */
+export interface ControlSlot {
+  id: string;
+  size: ControlSize;
+}
+export type ControlSize = "1x1" | "2x1" | "2x2" | "4x1";
 
 export type MinimizeEffect = "genie" | "scale";
 export type TitleBarAction = "zoom" | "fill" | "minimize" | "none";
@@ -33,7 +49,7 @@ export const HOT_CORNER_ACTIONS: Record<HotCornerAction, string> = {
   "app-windows": "Application Windows",
   desktop: "Desktop",
   notifications: "Notification Center",
-  launchpad: "Launchpad",
+  launchpad: "Apps",
   screensaver: "Start Screen Saver",
   "display-sleep": "Put Display to Sleep",
   lock: "Lock Screen",
@@ -94,7 +110,53 @@ interface SettingsData {
   keyRepeat: number;
   /** Apps installed from the App Store. */
   installed: string[];
+  iconStyle: IconStyle;
+  iconShade: IconShade;
+  /** Colour of tinted icons; "" follows the accent colour. */
+  iconTint: string;
+  /** Folder colour; "" is the standard blue. */
+  folderColor: string;
+  /** Text selection colour; "" follows the accent colour. */
+  highlight: string;
+  glass: GlassLook;
+  sidebarSize: SidebarSize;
+  tintWindows: boolean;
+  scrollBars: "scrolling" | "always";
+  menuBarBackground: boolean;
+  menuBarHide: MenuBarHide;
+  /** Controls shown in the menu bar, left to right (see shell/controls). */
+  menuExtras: string[];
+  batteryPercent: boolean;
+  controls: ControlSlot[];
+  airdrop: boolean;
+  /** Dock order, by app id; apps missing from it follow in registry order. */
+  dockOrder: string[];
+  /** Spotlight quick keys, by action id. */
+  quickKeys: Record<string, string>;
+  /** Apps by last launch, newest first; feeds Spotlight's suggestions. */
+  recentApps: string[];
+  /** Hours Spotlight keeps copied items; 0 turns clipboard history off. */
+  clipboardHours: number;
 }
+
+export const DEFAULT_CONTROLS: ControlSlot[] = [
+  { id: "wifi", size: "2x1" },
+  { id: "nowplaying", size: "2x2" },
+  { id: "bluetooth", size: "1x1" },
+  { id: "airdrop", size: "1x1" },
+  { id: "focus", size: "2x1" },
+  { id: "stage", size: "1x1" },
+  { id: "fullscreen", size: "1x1" },
+  { id: "display", size: "4x1" },
+  { id: "sound", size: "4x1" },
+  { id: "darkmode", size: "1x1" },
+  { id: "timer", size: "1x1" },
+  { id: "calculator", size: "1x1" },
+  { id: "note", size: "1x1" },
+];
+export const DEFAULT_EXTRAS = ["nowplaying", "battery", "wifi"];
+const DOCK_ORDER =
+  "finder safari messages mail maps photos phone calendar contacts reminders notes music journal games preview textedit calculator terminal appstore settings";
 
 interface SettingsState extends SettingsData {
   set: (patch: Partial<SettingsData>) => void;
@@ -113,7 +175,7 @@ const defaults: SettingsData = {
   brightness: 1,
   wifi: true,
   bluetooth: true,
-  unpinned: ["activity", "contacts"],
+  unpinned: ["activity", "contacts", "preview", "textedit", "calculator"],
   loginItems: [],
   minimizeEffect: "genie",
   titleBarDoubleClick: "zoom",
@@ -131,12 +193,31 @@ const defaults: SettingsData = {
   uiSounds: true,
   nightShift: false,
   nightShiftWarmth: 0.5,
-  clock24h: false,
+  clock24h: DEFAULT_24H,
   clockSeconds: false,
   screenSaverAfter: 0,
   requirePassword: true,
   keyRepeat: 0.6,
   installed: [],
+  iconStyle: "default",
+  iconShade: "auto",
+  iconTint: "",
+  folderColor: "",
+  highlight: "",
+  glass: "clear",
+  sidebarSize: "medium",
+  tintWindows: true,
+  scrollBars: "scrolling",
+  menuBarBackground: false,
+  menuBarHide: "fullscreen",
+  menuExtras: DEFAULT_EXTRAS,
+  batteryPercent: true,
+  controls: DEFAULT_CONTROLS,
+  airdrop: true,
+  dockOrder: DOCK_ORDER.split(" "),
+  quickKeys: {},
+  recentApps: [],
+  clipboardHours: 8,
 };
 
 export const useSettings = create<SettingsState>()(
@@ -146,7 +227,15 @@ export const useSettings = create<SettingsState>()(
       set: (patch) => set(patch),
       setDock: (patch) => set((s) => ({ dock: { ...s.dock, ...patch } })),
     }),
-    { name: "settings" },
+    {
+      name: "settings",
+      version: 1,
+      // The first version defaulted to a 12-hour clock everywhere; follow the region instead.
+      migrate: (persisted) => {
+        const old = persisted as Partial<SettingsData>;
+        return { ...old, clock24h: old.clock24h || DEFAULT_24H } as SettingsState;
+      },
+    },
   ),
 );
 
@@ -161,4 +250,15 @@ export function useIsDark() {
   const appearance = useSettings((s) => s.appearance);
   const systemDark = useSyncExternalStore(subscribeDark, () => darkQuery?.matches ?? false);
   return appearance === "dark" || (appearance === "auto" && systemDark);
+}
+
+/** The icon style as CSS sees it: "default", "dark", or a clear/tinted style with its shade. */
+export function useIconLook() {
+  const style = useSettings((s) => s.iconStyle);
+  const shade = useSettings((s) => s.iconShade);
+  const dark = useIsDark();
+  const isDark = shade === "auto" ? dark : shade === "dark";
+  if (style === "default") return "default";
+  if (style === "dark") return isDark ? "dark" : "default";
+  return `${style}-${isDark ? "dark" : "light"}`;
 }

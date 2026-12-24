@@ -36,7 +36,7 @@ export function Sidebar({ sections, active, onSelect, onDrop, onContextMenu, hea
               <button
                 key={item.id}
                 type="button"
-                className={`flex h-7 w-full items-center gap-2 rounded-[9px] px-2 text-left [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-accent ${
+                className={`flex h-[var(--side-row)] w-full shrink-0 items-center gap-2 rounded-[9px] px-2 text-left text-[length:var(--side-text)] [&>svg]:size-[var(--side-icon)] [&>svg]:shrink-0 [&>svg]:text-accent ${
                   active === item.id ? "bg-selected" : ""
                 }`}
                 onClick={() => onSelect(item.id)}

@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { AppProps } from "../../os/apps";
+import { LOCALE } from "../../os/locale";
 
 /** Forecasts from Open-Meteo (free, no key, CORS enabled). Cities are found with its geocoding API. */
 
@@ -260,9 +261,7 @@ export default function Weather(_: AppProps) {
                       className="grid grid-cols-[3rem_1.5rem_2rem_1fr_2rem] items-center gap-2 border-white/15 border-t py-1.5 text-[13px] first:border-t-0"
                     >
                       <span>
-                        {i === 0
-                          ? "Today"
-                          : new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: "short" })}
+                        {i === 0 ? "Today" : new Date(`${day}T12:00`).toLocaleDateString(LOCALE, { weekday: "short" })}
                       </span>
                       <DayIcon size={16} />
                       <span className="text-right text-white/70">{Math.round(lo)}°</span>

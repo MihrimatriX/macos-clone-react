@@ -137,9 +137,11 @@ function peaks(p: Palette) {
 const mesh = (base: string, ...blobs: [string, string][]) =>
   [...blobs.map(([at, color]) => `radial-gradient(at ${at}, ${color} 0px, transparent 55%)`), base].join(", ");
 
+/** `tint` is the wallpaper's overall colour; window backgrounds pick up a trace of it. */
 export const WALLPAPERS = [
   {
     name: "Tahoe",
+    tint: "#3f74c9",
     light: waves(
       ["#e4efff", "#8fb8f2"],
       [
@@ -167,6 +169,7 @@ export const WALLPAPERS = [
   },
   {
     name: "Peaks",
+    tint: "#5d7894",
     light: peaks({
       sky: ["#8fb3d9", "#e7edf1"],
       peaks: ["#f7f9fb", "#c3cfdb", "#7f91a6"],
@@ -188,6 +191,7 @@ export const WALLPAPERS = [
   },
   {
     name: "Lagoon",
+    tint: "#5a86d8",
     light: mesh(
       "#8ec5fc",
       ["10% 20%", "#e0c3fc"],
@@ -205,6 +209,7 @@ export const WALLPAPERS = [
   },
   {
     name: "Ember",
+    tint: "#d2694f",
     light: mesh(
       "#ffd194",
       ["0% 0%", "#ff9a8b"],
@@ -222,6 +227,7 @@ export const WALLPAPERS = [
   },
   {
     name: "Meadow",
+    tint: "#3fa27a",
     light: mesh(
       "#d4fc79",
       ["20% 10%", "#96e6a1"],
@@ -239,6 +245,7 @@ export const WALLPAPERS = [
   },
   {
     name: "Dusk",
+    tint: "#9a5fb5",
     light: mesh(
       "#fbc2eb",
       ["0% 50%", "#a18cd1"],
@@ -256,6 +263,7 @@ export const WALLPAPERS = [
   },
   {
     name: "Graphite",
+    tint: "#71757d",
     light: mesh("#e2e8f0", ["0% 0%", "#cbd5e1"], ["100% 100%", "#94a3b8"], ["100% 0%", "#f1f5f9"]),
     dark: mesh("#0a0a0a", ["0% 0%", "#27272a"], ["100% 100%", "#18181b"], ["100% 0%", "#3f3f46"]),
   },

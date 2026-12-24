@@ -26,10 +26,15 @@ interface Tab {
   reload: number;
 }
 
-const newTab = (): Tab => ({ id: crypto.randomUUID(), history: [START], index: 0, reload: 0 });
+const newTab = (url?: string): Tab => ({
+  id: crypto.randomUUID(),
+  history: url ? [START, toUrl(url)] : [START],
+  index: url ? 1 : 0,
+  reload: 0,
+});
 
 export default function Safari({ win }: AppProps) {
-  const [tabs, setTabs] = useState<Tab[]>(() => [newTab()]);
+  const [tabs, setTabs] = useState<Tab[]>(() => [newTab(win.props.url)]);
   const [activeId, setActiveId] = useState(() => tabs[0]?.id ?? "");
   const bookmarks = useBookmarks((s) => s.bookmarks);
   const tab = tabs.find((t) => t.id === activeId) ?? tabs[0] ?? newTab();
@@ -135,9 +140,9 @@ export default function Safari({ win }: AppProps) {
 
   const saved = bookmarks.some((b) => b.url === url);
   return (
-    <div className="flex h-full bg-surface">
+    <div className={`flex h-full ${sidebar ? "" : "bg-surface"}`}>
       {sidebar && (
-        <aside className="sidebar flex w-60 shrink-0 flex-col pt-[52px]">
+        <aside className="titlebar sidebar m-2 flex w-60 shrink-0 flex-col rounded-[18px] pt-[44px]">
           <div className="mx-3 mb-2 grid grid-cols-2 rounded-[7px] bg-hover p-0.5 text-[12px]">
             {(["bookmarks", "reading"] as const).map((id) => (
               <button
@@ -174,7 +179,7 @@ export default function Safari({ win }: AppProps) {
           </ul>
         </aside>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col bg-surface">
         <form
           className={`titlebar toolbar gap-1 ${sidebar ? "pl-3" : "pl-[84px]"} ${privately ? "bg-zinc-800! text-white" : ""}`}
           onSubmit={(e) => {

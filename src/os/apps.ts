@@ -18,9 +18,12 @@ import {
   AppStoreIcon,
   ClockIcon,
   ContactsIcon,
+  GamesIcon,
+  JournalIcon,
   MailIcon,
   MapsIcon,
   MessagesIcon,
+  PhoneIcon,
   PhotosIcon,
   RemindersIcon,
   StickiesIcon,
@@ -64,7 +67,7 @@ export interface AppDef {
   menus: MenuDef[];
   /** Mime types (or "type/" prefixes) this app opens. */
   fileTypes: string[];
-  /** Utility windows that are not listed in the Dock, Launchpad or Applications. */
+  /** Utility windows that are not listed in the Dock, Apps or Applications. */
   hidden?: boolean;
   /** The app draws its own 52px toolbar (class "titlebar toolbar") under the traffic lights instead of a title bar. */
   unified?: boolean;
@@ -81,7 +84,7 @@ export const APPS: AppDef[] = [
     unified: true,
     icon: FinderIcon,
     component: lazy(() => import("../apps/finder/Finder")),
-    defaultSize: { w: 820, h: 500 },
+    defaultSize: { w: 880, h: 520 },
     minSize: { w: 520, h: 300 },
     singleInstance: false,
     menus: [
@@ -525,6 +528,82 @@ export const APPS: AppDef[] = [
     fileTypes: [],
   },
   {
+    id: "phone",
+    name: "Phone",
+    unified: true,
+    icon: PhoneIcon,
+    component: lazy(() => import("../apps/phone/Phone")),
+    defaultSize: { w: 800, h: 580 },
+    minSize: { w: 600, h: 420 },
+    singleInstance: true,
+    menus: [
+      {
+        title: "File",
+        items: [
+          { label: "Call", command: "call" },
+          { label: "Show Keypad", command: "keypad", shortcut: "⌘K" },
+          "sep",
+          { label: "Clear Recents", command: "clear" },
+        ],
+      },
+      {
+        title: "View",
+        items: [
+          { label: "All Calls", command: "filter:all", shortcut: "⌘1" },
+          { label: "Missed", command: "filter:missed", shortcut: "⌘2" },
+          { label: "Voicemail", command: "filter:voicemail", shortcut: "⌘3" },
+          { label: "Unknown Callers", command: "filter:unknown", shortcut: "⌘4" },
+        ],
+      },
+    ],
+    fileTypes: [],
+  },
+  {
+    id: "journal",
+    name: "Journal",
+    unified: true,
+    icon: JournalIcon,
+    component: lazy(() => import("../apps/journal/Journal")),
+    defaultSize: { w: 860, h: 600 },
+    minSize: { w: 600, h: 400 },
+    singleInstance: true,
+    menus: [
+      {
+        title: "File",
+        items: [
+          { label: "New Entry", command: "new", shortcut: "⌘N" },
+          { label: "New Journal", command: "new-journal", shortcut: "⇧⌘N" },
+          "sep",
+          { label: "Bookmark", command: "bookmark", shortcut: "⌘D" },
+          { label: "Delete Entry…", command: "delete", shortcut: "⌘⌫" },
+        ],
+      },
+      { title: "View", items: [{ label: "Insights", command: "insights", shortcut: "⌘1" }] },
+    ],
+    fileTypes: [],
+  },
+  {
+    id: "games",
+    name: "Games",
+    unified: true,
+    icon: GamesIcon,
+    component: lazy(() => import("../apps/games/Games")),
+    defaultSize: { w: 860, h: 620 },
+    minSize: { w: 620, h: 560 },
+    singleInstance: true,
+    menus: [
+      {
+        title: "View",
+        items: [
+          { label: "Home", command: "home", shortcut: "⌘1" },
+          { label: "Library", command: "library", shortcut: "⌘2" },
+          { label: "Achievements", command: "achievements", shortcut: "⌘3" },
+        ],
+      },
+    ],
+    fileTypes: [],
+  },
+  {
     id: "maps",
     name: "Maps",
     unified: true,
@@ -735,7 +814,7 @@ export const APPS: AppDef[] = [
     unified: true,
     icon: SettingsIcon,
     component: lazy(() => import("../apps/settings/Settings")),
-    defaultSize: { w: 720, h: 520 },
+    defaultSize: { w: 760, h: 640 },
     minSize: { w: 560, h: 400 },
     singleInstance: true,
     menus: [],
@@ -767,6 +846,27 @@ export const APPS: AppDef[] = [
     hidden: true,
   },
 ];
+
+/** The groups the Apps view sorts applications into. */
+export const APP_CATEGORIES = [
+  "Productivity",
+  "Social",
+  "Creativity",
+  "Entertainment",
+  "Information",
+  "Utilities",
+] as const;
+export type AppCategory = (typeof APP_CATEGORIES)[number];
+const CATEGORY: Record<AppCategory, string> = {
+  Productivity: "notes calendar reminders mail contacts textedit stickies",
+  Social: "messages phone",
+  Creativity: "photos preview journal",
+  Entertainment: "music games",
+  Information: "safari maps weather",
+  Utilities: "finder terminal calculator activity appstore clock settings",
+};
+export const categoryOf = (app: AppDef): AppCategory =>
+  APP_CATEGORIES.find((c) => CATEGORY[c].split(" ").includes(app.id)) ?? "Utilities";
 
 export function getApp(id: string): AppDef {
   const app = APPS.find((a) => a.id === id);

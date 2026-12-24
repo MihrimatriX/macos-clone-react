@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { type AppProps, appsForMime } from "../../os/apps";
 import { confirm } from "../../os/dialogs";
 import {
+  confirmEmptyTrash,
   duplicateNodes,
   newFolder as makeFolder,
   pasteInto,
@@ -24,6 +25,7 @@ import {
 } from "../../os/fs";
 import { useSystem } from "../../os/system";
 import { openNode, useCommand, useWindows } from "../../os/windows";
+import { customizeFolder } from "../../shell/CustomizeFolder";
 import { toggleQuickLook } from "../../shell/QuickLook";
 import { attempt, dropInto } from "../../ui/dnd";
 import type { MenuItem } from "../../ui/Menu";
@@ -136,18 +138,7 @@ export default function Finder({ win }: AppProps) {
     for (const id of selected) attempt(() => fs.remove(id));
     setSelected([]);
   };
-  const emptyTrash = async () => {
-    const count = children(useFs.getState().nodes, TRASH).length;
-    if (!count) return;
-    const sure = await confirm(
-      win.id,
-      `Are you sure you want to permanently erase the ${count === 1 ? "item" : `${count} items`} in the Trash?`,
-      "You can’t undo this action.",
-      "Empty Trash",
-      true,
-    );
-    if (sure) fs.emptyTrash();
-  };
+  const emptyTrash = () => confirmEmptyTrash(win.id);
   const paste = (move: boolean) => {
     if (dir === TRASH || virtual) return;
     const ids = pasteInto(dir, move);
@@ -217,6 +208,7 @@ export default function Finder({ win }: AppProps) {
           { label: "Copy", onSelect: () => useClipboard.set(selected.includes(id) ? selected : [id]) },
           "sep",
           { label: "Tags", items: tagItems(selected.includes(id) ? selected : [id]) },
+          ...(nodes[id]?.kind === "dir" ? [{ label: "Customize Folder…", onSelect: () => customizeFolder(id) }] : []),
         ];
   /** Tags submenu: each colour toggles on every selected item; checked when all of them have it. */
   const tagItems = (ids: string[]): MenuItem[] =>

@@ -1,11 +1,13 @@
 import { Mail, MessageCircle, Phone, Plus, Search } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { AppProps } from "../../os/apps";
 import { type Contact, fullName, useContacts } from "../../os/contacts";
 import { confirm } from "../../os/dialogs";
+import { LOCALE } from "../../os/locale";
 import { useSystem } from "../../os/system";
 import { useCommand, useWindows } from "../../os/windows";
 import { ContactAvatar } from "../../ui/ContactAvatar";
+import { startCall } from "../phone/store";
 
 const FIELDS: [keyof Contact, string, string][] = [
   ["phone", "mobile", "tel"],
@@ -18,6 +20,11 @@ const FIELDS: [keyof Contact, string, string][] = [
 export default function Contacts({ win }: AppProps) {
   const contacts = useContacts((s) => s.contacts);
   const [selectedId, setSelectedId] = useState<string | null>(contacts[0]?.id ?? null);
+  const asked = win.props.contactId;
+  // Spotlight can ask for a card while the window is already open.
+  useEffect(() => {
+    if (asked) setSelectedId(asked);
+  }, [asked]);
   const [editing, setEditing] = useState<Contact | null>(null);
   const [query, setQuery] = useState("");
   const openContextMenu = useSystem((s) => s.openContextMenu);
@@ -67,7 +74,7 @@ export default function Contacts({ win }: AppProps) {
 
   const card = editing ?? selected;
   return (
-    <div className="flex h-full bg-surface">
+    <div className="flex h-full">
       <nav className="titlebar sidebar m-2 flex w-[240px] shrink-0 flex-col rounded-[18px]">
         <div className="flex min-h-0 flex-1 flex-col px-2 pt-[42px] pb-2">
           <label className="search-field mb-2">
@@ -111,7 +118,7 @@ export default function Contacts({ win }: AppProps) {
           <p className="pt-1 text-center text-[11px] text-muted">{contacts.length} cards</p>
         </div>
       </nav>
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="flex min-w-0 flex-1 flex-col bg-surface">
         <div className="titlebar toolbar justify-end gap-2">
           {card && !editing && (
             <button type="button" className="btn" onClick={() => setEditing(card)}>
@@ -183,19 +190,20 @@ export default function Contacts({ win }: AppProps) {
                         type="button"
                         aria-label="Message"
                         className="grid size-8 place-items-center rounded-full bg-hover text-accent"
-                        onClick={() => useWindows.getState().open("messages")}
+                        onClick={() => useWindows.getState().open("messages", { contactId: card.id })}
                       >
                         <MessageCircle size={15} />
                       </button>
                     )}
                     {card.phone && (
-                      <a
+                      <button
+                        type="button"
                         aria-label="Call"
-                        href={`tel:${card.phone}`}
                         className="grid size-8 place-items-center rounded-full bg-hover text-accent"
+                        onClick={() => startCall(card.phone, card.id)}
                       >
                         <Phone size={15} />
-                      </a>
+                      </button>
                     )}
                     {card.email && (
                       <button
@@ -245,7 +253,7 @@ export default function Contacts({ win }: AppProps) {
                           {card.email}
                         </a>
                       ) : key === "birthday" ? (
-                        new Date(`${card.birthday}T00:00`).toLocaleDateString(undefined, { dateStyle: "long" })
+                        new Date(`${card.birthday}T00:00`).toLocaleDateString(LOCALE, { dateStyle: "long" })
                       ) : (
                         card[key]
                       )}

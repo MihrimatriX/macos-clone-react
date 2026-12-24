@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { AppProps } from "../os/apps";
 import { formatSize, kindLabel, prettyPath, sizeOf, useFs } from "../os/fs";
+import { LOCALE } from "../os/locale";
 import { useWindows } from "../os/windows";
 import { NodeGlyph } from "../ui/FileIcon";
 
@@ -18,8 +19,8 @@ export default function Info({ win }: AppProps) {
     ["Kind", kindLabel(node)],
     ["Size", formatSize(sizeOf(nodes, node.id))],
     ["Where", node.parentId ? prettyPath(nodes, node.parentId) : "—"],
-    ["Created", new Date(node.createdAt).toLocaleString()],
-    ["Modified", new Date(node.modifiedAt).toLocaleString()],
+    ["Created", new Date(node.createdAt).toLocaleString(LOCALE)],
+    ["Modified", new Date(node.modifiedAt).toLocaleString(LOCALE)],
   ];
   return (
     <div className="flex flex-col gap-4 p-4">

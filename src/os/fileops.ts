@@ -1,4 +1,5 @@
-import { type FsNode, TRASH, uniqueName, useFs } from "./fs";
+import { confirm } from "./dialogs";
+import { children, type FsNode, TRASH, uniqueName, useFs } from "./fs";
 import { notify } from "./notify";
 import { actionName, record } from "./undo";
 
@@ -89,6 +90,20 @@ export function trashNodes(ids: string[]) {
         succeeded(() => fs().trash(n.id));
       }),
   });
+}
+
+/** Empties the Trash after asking, as a sheet on `winId` or over the whole screen. */
+export async function confirmEmptyTrash(winId: string | null) {
+  const count = children(fs().nodes, TRASH).length;
+  if (!count) return;
+  const sure = await confirm(
+    winId,
+    `Are you sure you want to permanently erase the ${count === 1 ? "item" : `${count} items`} in the Trash?`,
+    "You can’t undo this action.",
+    "Empty Trash",
+    true,
+  );
+  if (sure) fs().emptyTrash();
 }
 
 export function renameNode(id: string, name: string) {

@@ -11,6 +11,10 @@ export interface WinProps {
   fileId?: string;
   dirId?: string;
   pane?: string;
+  /** Safari: the page or search a new window starts with. */
+  url?: string;
+  /** Phone and Contacts: the person to show. */
+  contactId?: string;
   /** Safari: a Private Browsing window. */
   private?: boolean;
 }

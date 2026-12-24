@@ -1,6 +1,7 @@
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useState } from "react";
 import { displayName, type FsNode, formatSize, kindLabel, sizeOf, useFs } from "../../os/fs";
 import { cmdHeld } from "../../os/hotkeys";
+import { LOCALE } from "../../os/locale";
 import { useSystem } from "../../os/system";
 import { allowDrop, dropInto, startDrag } from "../../ui/dnd";
 import { FileIcon, NodeGlyph, RenameField, TagDots } from "../../ui/FileIcon";
@@ -43,7 +44,7 @@ const COLUMNS: [SortKey, string][] = [
 const GRID = "grid grid-cols-[minmax(0,1fr)_170px_80px_130px] items-center gap-3 px-3";
 
 const modified = (node: FsNode) =>
-  new Date(node.modifiedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  new Date(node.modifiedAt).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" });
 
 export function FileView(props: Props) {
   const { items, view, selected, onSelect, renaming, onOpen, itemMenu } = props;
