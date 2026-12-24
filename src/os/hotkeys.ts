@@ -1,8 +1,10 @@
 import { useEffect } from "react";
 import { EDIT_COMMANDS, flattenMenu, getApp, menusFor } from "./apps";
 import { alert, hasSheet } from "./dialogs";
+import { stepBrightness, stepVolume, toggleMute } from "./hud";
 import { powerOff } from "./power";
 import type { Tile } from "./screen";
+import { useSettings } from "./settings";
 import { useSystem } from "./system";
 import { useUndo } from "./undo";
 import { activeAppId, sendCommand, useWindows } from "./windows";
@@ -158,7 +160,17 @@ function onKeyDown(e: KeyboardEvent) {
 
   if (matches(e, parseShortcut("⌃⌘Q"))) return run(() => system.setPhase("login"));
   if (matches(e, parseShortcut("⇧⌘Q"))) return run(() => powerOff("logout"));
-  if (matches(e, parseShortcut("⌘Space"))) return run(() => system.toggle("spotlight"));
+  if (matches(e, parseShortcut("⌘Space"))) return run(() => system.toggleSpotlight("all"));
+  if (matches(e, parseShortcut("⌥⌘Escape"))) return run(() => system.toggle("force-quit"));
+  if (matches(e, parseShortcut("⌥⌘D"))) {
+    const { dock, setDock } = useSettings.getState();
+    return run(() => setDock({ autohide: !dock.autohide }));
+  }
+  if (key === "F1" || key === "F2") return run(() => stepBrightness(key === "F1" ? -1 : 1));
+  if (key === "F4") return run(() => system.toggleSpotlight("apps"));
+  if (key === "F10" || key === "AudioVolumeMute") return run(toggleMute);
+  if (key === "AudioVolumeUp" || key === "AudioVolumeDown")
+    return run(() => stepVolume(key === "AudioVolumeUp" ? 1 : -1));
   if (key === "F3" && cmdHeld(e)) return run(() => system.setShowDesktop(!system.showDesktop));
   if (key === "F11") return run(() => system.setShowDesktop(!system.showDesktop));
   if (key === "F3" || matches(e, parseShortcut("⌃↑"))) return run(() => system.toggle("mission"));

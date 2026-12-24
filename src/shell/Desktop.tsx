@@ -19,6 +19,7 @@ import { openNode, useCommand, useWindows } from "../os/windows";
 import { allowDrop, dropInto, readDrag, startDrag } from "../ui/dnd";
 import { FileIcon } from "../ui/FileIcon";
 import type { MenuItem } from "../ui/Menu";
+import { customizeFolder } from "./CustomizeFolder";
 import { toggleQuickLook } from "./QuickLook";
 import { MENU_H } from "./Window";
 
@@ -122,6 +123,7 @@ export function Desktop() {
       "sep",
       { label: "Get Info", onSelect: () => open("info", { fileId: DESKTOP }) },
       { label: "Change Wallpaper…", onSelect: () => open("settings", { pane: "Wallpaper" }) },
+      { label: "Edit Widgets…", onSelect: () => useSystem.getState().toggle("notifications") },
       {
         label: clip.length > 1 ? `Paste ${clip.length} Items` : "Paste Item",
         disabled: !clip.length,
@@ -154,6 +156,9 @@ export function Desktop() {
       { label: "Quick Look", onSelect: () => toggleQuickLook(targets) },
       "sep",
       { label: "Copy", onSelect: () => useClipboard.set(targets) },
+      ...(node.kind === "dir"
+        ? ["sep" as const, { label: "Customize Folder…", onSelect: () => customizeFolder(node.id) }]
+        : []),
     ]);
   };
 

@@ -1,28 +1,51 @@
-import {
-  BatteryCharging,
-  BatteryFull,
-  BatteryLow,
-  BatteryMedium,
-  Search,
-  SlidersHorizontal,
-  Wifi,
-  WifiOff,
-} from "lucide-react";
+import { Phone, Search } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { endCall, useCall } from "../apps/phone/store";
 import { type AppDef, flattenMenu, getApp, type MenuEntry, menusFor } from "../os/apps";
-import { runCommand } from "../os/hotkeys";
+import { useBattery } from "../os/battery";
+import { displayName, useFs } from "../os/fs";
+import { activateApp, runCommand } from "../os/hotkeys";
+import { hourStyle, LOCALE } from "../os/locale";
+import { useMusic } from "../os/music";
 import { powerOff } from "../os/power";
 import { useSettings } from "../os/settings";
 import { useSystem } from "../os/system";
+import { formatLeft, useCountdown, useNow } from "../os/timer";
 import { useUndo } from "../os/undo";
-import { activeAppId, useWindows } from "../os/windows";
+import { activeAppId, openNode, useWindows } from "../os/windows";
 import { Logo } from "../ui/AppIcons";
+import { BatteryIcon } from "../ui/BatteryIcon";
 import { type MenuItem, MenuList } from "../ui/Menu";
+import { type ControlDef, getControl, statusHook } from "./controls";
 
-const systemMenu: MenuItem[] = [
+/** Apps and documents used lately, as the Recent Items submenu lists them. */
+function recentItems(): MenuItem[] {
+  const { recentApps, set } = useSettings.getState();
+  const heading = (label: string): MenuItem => ({ label, disabled: true, icon: null });
+  const documents = Object.values(useFs.getState().nodes)
+    .filter((n) => n.kind === "file" && n.mime !== "application/x-app" && n.parentId && !n.origin)
+    .sort((a, b) => b.modifiedAt - a.modifiedAt)
+    .slice(0, 5);
+  return [
+    heading("Applications"),
+    ...recentApps.slice(0, 5).map((id) => ({ label: getApp(id).name, icon: null, onSelect: () => activateApp(id) })),
+    "sep",
+    heading("Documents"),
+    ...documents.map((n) => ({ label: displayName(n), icon: null, onSelect: () => openNode(n.id) })),
+    "sep",
+    { label: "Clear Menu", icon: null, onSelect: () => set({ recentApps: [] }) },
+  ];
+}
+
+const systemMenu = (): MenuItem[] => [
   { label: "About This Mac", onSelect: () => runCommand("about") },
   "sep",
   { label: "System Settings…", onSelect: () => runCommand("settings") },
+  { label: "App Store…", onSelect: () => activateApp("appstore") },
+  "sep",
+  { label: "Recent Items", items: recentItems() },
+  "sep",
+  { label: "Force Quit…", shortcut: "⌥⌘⎋", onSelect: () => useSystem.getState().toggle("force-quit") },
   "sep",
   { label: "Sleep", onSelect: () => useSystem.getState().setPhase("sleep") },
   { label: "Restart…", onSelect: () => powerOff("restart") },
@@ -117,38 +140,6 @@ function HelpMenu({ app, onClose }: { app: AppDef; onClose: () => void }) {
   );
 }
 
-interface BatteryManager extends EventTarget {
-  level: number;
-  charging: boolean;
-}
-
-function useBattery() {
-  const [battery, setBattery] = useState<{ level: number; charging: boolean } | null>(null);
-  useEffect(() => {
-    const nav = navigator as Navigator & { getBattery?: () => Promise<BatteryManager> };
-    let manager: BatteryManager | undefined;
-    const update = () => manager && setBattery({ level: manager.level, charging: manager.charging });
-    nav.getBattery?.().then((m) => {
-      manager = m;
-      update();
-      m.addEventListener("levelchange", update);
-      m.addEventListener("chargingchange", update);
-    });
-    return () => {
-      manager?.removeEventListener("levelchange", update);
-      manager?.removeEventListener("chargingchange", update);
-    };
-  }, []);
-  return battery;
-}
-
-function BatteryIcon({ level, charging }: { level: number; charging: boolean }) {
-  if (charging) return <BatteryCharging size={18} />;
-  if (level > 0.7) return <BatteryFull size={18} />;
-  if (level > 0.3) return <BatteryMedium size={18} />;
-  return <BatteryLow size={18} />;
-}
-
 function useClock() {
   const [now, setNow] = useState(() => new Date());
   const h24 = useSettings((s) => s.clock24h);
@@ -159,9 +150,9 @@ function useClock() {
   }, []);
   // Two separate formats give macOS's "Sun 4 Oct  03:17" without the locale's comma.
   return [
-    now.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }),
-    now.toLocaleTimeString(undefined, {
-      hour: "2-digit",
+    now.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" }).replace(",", ""),
+    now.toLocaleTimeString(LOCALE, {
+      hour: hourStyle(h24),
       minute: "2-digit",
       second: seconds ? "2-digit" : undefined,
       hour12: !h24,
@@ -184,6 +175,7 @@ function BarButton({
     <button
       type="button"
       aria-label={label}
+      data-open={open || undefined}
       className={`flex h-6 items-center rounded-full border border-transparent px-2.5 ${open ? "glass-thick" : ""}`}
       onClick={onClick}
     >
@@ -192,21 +184,136 @@ function BarButton({
   );
 }
 
+/** The two-switch glyph that opens Control Center. */
+const ControlsGlyph = () => (
+  <svg viewBox="0 0 18 14" width="18" height="14" aria-hidden="true">
+    <rect x=".6" y=".6" width="16.8" height="5.6" rx="2.8" fill="none" stroke="currentColor" strokeWidth="1.2" />
+    <circle cx="14" cy="3.4" r="2" fill="currentColor" />
+    <rect y="7.8" width="18" height="6.2" rx="3.1" fill="currentColor" />
+    <circle cx="3.4" cy="10.9" r="1.9" fill="var(--bolt-edge)" />
+  </svg>
+);
+
+/** A control living in the menu bar: it opens its options below, or just runs. */
+function Extra({ control }: { control: ControlDef }) {
+  const { icon, on, detail } = statusHook(control)();
+  const battery = useBattery();
+  const percent = useSettings((s) => s.batteryPercent);
+  const open = useSystem((s) => s.overlay === `extra:${control.id}`);
+  const { toggle } = useSystem.getState();
+  const Icon = icon ?? control.icon;
+  // Now Playing shows up only while there is something to control.
+  const idle = useMusic((s) => control.id === "nowplaying" && !s.queue.length);
+  if (idle || (control.id === "battery" && !battery)) return null;
+  return (
+    <div className="relative">
+      <BarButton
+        label={detail ? `${control.name}, ${detail}` : control.name}
+        open={open}
+        onClick={() => (control.Detail ? toggle(`extra:${control.id}`) : control.run?.())}
+      >
+        {control.id === "battery" && battery ? (
+          <span className="flex items-center gap-1.5 text-xs">
+            {percent && `${Math.round(battery.level * 100)}%`}
+            <BatteryIcon {...battery} />
+          </span>
+        ) : (
+          <Icon
+            size={16}
+            strokeWidth={2.25}
+            className={control.run && !on && control.id !== "wifi" ? "opacity-60" : ""}
+          />
+        )}
+      </BarButton>
+      {open && control.Detail && (
+        <div
+          data-open
+          className="menu-panel absolute top-7 right-0 w-[280px] rounded-[20px] p-2 font-normal [text-shadow:none]"
+        >
+          <control.Detail />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Live Activities: a running timer or call keeps a tinted pill in the menu bar. */
+function LiveActivities() {
+  const countdown = useCountdown((s) => s.current);
+  const call = useCall((s) => s.call);
+  const now = useNow(countdown !== null || call !== null);
+  const toggle = useSystem((s) => s.toggle);
+  const timer = getControl("timer");
+  const open = useSystem((s) => s.overlay === "extra:timer");
+  return (
+    <>
+      {call && (
+        <button
+          type="button"
+          aria-label="End call"
+          title="End call"
+          className="mx-1 flex h-[22px] items-center gap-1.5 rounded-full bg-[#30c552] px-2.5 text-white text-xs tabular-nums [text-shadow:none]"
+          onClick={endCall}
+        >
+          <Phone size={11} fill="currentColor" />
+          {call.answeredAt ? formatLeft(now - call.answeredAt) : "Calling"}
+        </button>
+      )}
+      {countdown && timer?.Detail && (
+        <div className="relative">
+          <button
+            type="button"
+            aria-label="Timer"
+            data-open={open || undefined}
+            className="mx-1 flex h-[22px] items-center gap-1.5 rounded-full bg-black/80 px-2 text-[#ffb340] text-xs tabular-nums [text-shadow:none]"
+            onClick={() => toggle("extra:timer")}
+          >
+            <svg viewBox="0 0 20 20" className="size-3.5 -rotate-90" aria-hidden="true">
+              <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeOpacity=".3" strokeWidth="3" />
+              <circle
+                cx="10"
+                cy="10"
+                r="8"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeDasharray={`${(Math.max(0, countdown.endsAt - now) / countdown.total) * 50.3} 50.3`}
+              />
+            </svg>
+            {formatLeft(countdown.endsAt - now)}
+          </button>
+          {open && (
+            <div
+              data-open
+              className="menu-panel absolute top-7 right-0 w-[260px] rounded-[20px] p-2 font-normal [text-shadow:none]"
+            >
+              <timer.Detail />
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function MenuBar() {
   const app = getApp(useWindows(activeAppId));
-  const wifi = useSettings((s) => s.wifi);
+  const extras = useSettings((s) => s.menuExtras);
+  const hide = useSettings((s) => s.menuBarHide);
+  const backed = useSettings((s) => s.menuBarBackground);
   const toggle = useSystem((s) => s.toggle);
   const overlay = useSystem((s) => s.overlay);
-  const battery = useBattery();
   const clock = useClock();
   const [open, setOpen] = useState<number | null>(null);
-  // Over a full-screen Space the menu bar hides until the pointer touches the top edge.
+  // Where it is set to hide, the menu bar stays away until the pointer touches the top edge.
   const fullscreen = useWindows((s) => s.spaces.find((sp) => sp.id === s.space)?.kind === "full");
   const [revealed, setRevealed] = useState(false);
-  const tucked = fullscreen && !revealed && open === null;
+  const hides = hide === "always" || hide === (fullscreen ? "fullscreen" : "desktop");
+  const tucked = hides && !revealed && open === null && !overlay?.startsWith("extra:");
 
   const menus = [
-    { name: "System menu", title: <Logo size={16} />, items: systemMenu },
+    { name: "System menu", title: <Logo size={17} />, items: open === 0 ? systemMenu() : [] },
     ...menusFor(app).map((m, i) => ({
       name: m.title,
       title: i === 0 ? <b>{m.title}</b> : m.title,
@@ -219,17 +326,27 @@ export function MenuBar() {
     setOpen((open + (e.key === "ArrowRight" ? 1 : menus.length - 1)) % menus.length);
   };
 
+  // The panels' own backdrops start below the menu bar, so its other items work at once while one is open.
+  const { closeOverlay } = useSystem.getState();
+  const onMouseDown = (e: React.MouseEvent) => {
+    if (overlay && overlay !== "mission" && !(e.target as Element).closest("[data-open]")) closeOverlay();
+  };
+
   return (
     <>
       {open !== null && <div className="fixed inset-0 z-[1000]" onMouseDown={() => setOpen(null)} />}
-      {fullscreen && <div className="fixed inset-x-0 top-0 z-[1002] h-1" onMouseEnter={() => setRevealed(true)} />}
+      {overlay?.startsWith("extra:") && <div className="fixed inset-0 z-[1000]" onMouseDown={closeOverlay} />}
+      {hides && <div className="fixed inset-x-0 top-0 z-[1002] h-1" onMouseEnter={() => setRevealed(true)} />}
       <header
         // Tahoe draws the menu bar with no backing at all; a faint halo keeps text legible on busy wallpapers.
-        // Over full-screen apps it gets a frosted backing, since it slides down over content.
+        // "Show menu bar background" and full-screen apps give it a frosted one.
         className={`fixed inset-x-0 top-0 z-[1001] flex h-8 items-center px-2.5 font-medium text-[13px] text-black/85 transition-transform duration-200 [text-shadow:0_0_6px_rgb(255_255_255/0.45)] dark:text-white dark:[text-shadow:0_1px_3px_rgb(0_0_0/0.4)] [&_svg]:shrink-0 ${
-          fullscreen ? "glass-thick rounded-none" : ""
+          fullscreen || backed
+            ? "glass-thick rounded-none [--glass-shadow:0_0.5px_0_var(--line)] [text-shadow:none]"
+            : ""
         } ${tucked ? "-translate-y-full" : ""}`}
         onKeyDown={onKeyDown}
+        onMouseDown={onMouseDown}
         onMouseLeave={() => setRevealed(false)}
       >
         {menus.map((menu, i) => (
@@ -246,20 +363,16 @@ export function MenuBar() {
           </div>
         ))}
         <div className="ml-auto flex items-center">
-          {battery && (
-            <span className="flex items-center gap-1.5 px-2.5 text-xs" title={`${Math.round(battery.level * 100)}%`}>
-              {Math.round(battery.level * 100)}%
-              <BatteryIcon {...battery} />
-            </span>
-          )}
-          <BarButton label="Wi-Fi" onClick={() => toggle("control")}>
-            {wifi ? <Wifi size={15} strokeWidth={2.25} /> : <WifiOff size={15} strokeWidth={2.25} />}
-          </BarButton>
+          <LiveActivities />
+          {extras.map((id) => {
+            const control = getControl(id);
+            return control && <Extra key={id} control={control} />;
+          })}
           <BarButton label="Spotlight" open={overlay === "spotlight"} onClick={() => toggle("spotlight")}>
             <Search size={14} strokeWidth={2.5} />
           </BarButton>
           <BarButton label="Control Center" open={overlay === "control"} onClick={() => toggle("control")}>
-            <SlidersHorizontal size={14} strokeWidth={2.25} />
+            <ControlsGlyph />
           </BarButton>
           <BarButton
             label="Notification Center"

@@ -1,4 +1,5 @@
 import { Pin, Trash2 } from "lucide-react";
+import { LOCALE, timeOf } from "../../os/locale";
 import { parseBlock } from "./NoteEditor";
 import { type Note, noteTitle } from "./store";
 
@@ -13,9 +14,7 @@ interface Props {
 /** "Today" shows the time, older notes show the date, as in Notes. */
 function stamp(at: number) {
   const date = new Date(at);
-  return date.toDateString() === new Date().toDateString()
-    ? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-    : date.toLocaleDateString();
+  return date.toDateString() === new Date().toDateString() ? timeOf(date) : date.toLocaleDateString(LOCALE);
 }
 
 export function NoteList({ title, notes, selectedId, onSelect, onDelete }: Props) {
@@ -29,7 +28,9 @@ export function NoteList({ title, notes, selectedId, onSelect, onDelete }: Props
       <div className="titlebar toolbar">
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-bold text-[15px] leading-tight">{title}</h1>
-          <p className="text-[11px] text-muted">{notes.length} notes</p>
+          <p className="text-[11px] text-muted">
+            {notes.length} {notes.length === 1 ? "note" : "notes"}
+          </p>
         </div>
         <button type="button" aria-label="Delete note" className="tool" disabled={!selectedId} onClick={onDelete}>
           <Trash2 />

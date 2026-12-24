@@ -15,109 +15,15 @@ import {
   Trash2,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
 import type { AppProps } from "../../os/apps";
 import { useContacts } from "../../os/contacts";
 import { confirm } from "../../os/dialogs";
-import { notify } from "../../os/notify";
+import { LOCALE, timeOf } from "../../os/locale";
 import { useSettings } from "../../os/settings";
 import { useSystem } from "../../os/system";
 import { useCommand } from "../../os/windows";
 import { ContactAvatar } from "../../ui/ContactAvatar";
-
-type Box = "inbox" | "flagged" | "drafts" | "sent" | "junk" | "trash" | "archive";
-interface Message {
-  id: string;
-  box: Exclude<Box, "flagged">;
-  fromName: string;
-  fromEmail: string;
-  to: string;
-  subject: string;
-  body: string;
-  at: number;
-  read: boolean;
-  flagged: boolean;
-}
-
-const ME = "me@macosweb.example";
-const hoursAgo = (h: number) => Date.now() - h * 3_600_000;
-const mail = (
-  fromName: string,
-  fromEmail: string,
-  subject: string,
-  body: string,
-  h: number,
-  extra: Partial<Message> = {},
-): Message => ({
-  id: crypto.randomUUID(),
-  box: "inbox",
-  fromName,
-  fromEmail,
-  to: ME,
-  subject,
-  body,
-  at: hoursAgo(h),
-  read: false,
-  flagged: false,
-  ...extra,
-});
-
-const useMail = create<{ messages: Message[] }>()(
-  persist(
-    () => ({
-      messages: [
-        mail(
-          "Team Updates",
-          "hello@macosweb.example",
-          "Welcome to Mail",
-          "Hi!\n\nThis mailbox lives entirely in your browser. Try writing a message to one of your contacts — they tend to answer quickly.\n\nShortcuts: ⌘N new message, ⌘R reply, ⇧⌘F forward, ⇧⌘L flag.\n\n— The macOS Web team",
-          0.3,
-        ),
-        mail(
-          "Ada Yılmaz",
-          "ada@northwind.example",
-          "Cuma toplantısı",
-          "Selam,\n\nCuma 14:00'te ürün demosunu konuşalım mı? Takvimine ekleyebilirsen süper olur.\n\nAda",
-          3,
-          { flagged: true },
-        ),
-        mail(
-          "Lena Fischer",
-          "lena.fischer@bergwerk.example",
-          "Invoice #2041",
-          "Hello,\n\nPlease find the details for invoice #2041 below.\n\nAmount: €1,250.00\nDue: end of month\n\nBest regards,\nLena",
-          26,
-          { read: true },
-        ),
-        mail(
-          "Yuki Tanaka",
-          "yuki@kumo.example",
-          "Icon set v3",
-          "Hi there,\n\nThe third round of icons is ready. I softened the gradients and tightened the glyph weights to match Tahoe.\n\nLet me know what you think!\n\nYuki",
-          50,
-          { read: true },
-        ),
-        mail(
-          "Prize Center",
-          "winner@totally-legit.example",
-          "You WON a free yacht!!!",
-          "Click here to claim your yacht.",
-          70,
-          {
-            box: "junk",
-          },
-        ),
-        mail("Me", ME, "Notes to self", "Remember to try Stage Manager and Mission Control.", 80, {
-          box: "sent",
-          to: "me@macosweb.example",
-          read: true,
-        }),
-      ] as Message[],
-    }),
-    { name: "mail" },
-  ),
-);
+import { type Box, type Draft, ME, type Message, sendMail, useMail } from "./store";
 
 const patch = (id: string, change: Partial<Message>) =>
   useMail.setState((s) => ({ messages: s.messages.map((m) => (m.id === id ? { ...m, ...change } : m)) }));
@@ -135,50 +41,17 @@ const BOXES: { id: Box; label: string; icon: ReactNode }[] = [
 const stamp = (t: number) => {
   const d = new Date(t);
   return new Date().toDateString() === d.toDateString()
-    ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "2-digit" });
+    ? timeOf(d)
+    : d.toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "2-digit" });
 };
-
-interface Draft {
-  to: string;
-  subject: string;
-  body: string;
-}
 
 function Composer({ draft, onClose, winId }: { draft: Draft; onClose: () => void; winId: string }) {
   const [value, setValue] = useState(draft);
   const userName = useSettings((s) => s.userName);
   const contacts = useContacts((s) => s.contacts);
   const send = () => {
-    const sent: Message = {
-      id: crypto.randomUUID(),
-      box: "sent",
-      fromName: userName,
-      fromEmail: ME,
-      to: value.to,
-      subject: value.subject || "(No Subject)",
-      body: value.body,
-      at: Date.now(),
-      read: true,
-      flagged: false,
-    };
-    useMail.setState((s) => ({ messages: [sent, ...s.messages] }));
+    sendMail(value);
     onClose();
-    // Known contacts write back after a little while.
-    const contact = contacts.find((c) => c.email && value.to.includes(c.email));
-    if (contact) {
-      setTimeout(() => {
-        const reply = mail(
-          `${contact.first} ${contact.last}`.trim(),
-          contact.email,
-          `Re: ${sent.subject}`,
-          `Hi ${userName},\n\nThanks for your message — got it! I'll get back to you with details soon.\n\n${contact.first}\n\n> ${value.body.split("\n").join("\n> ")}`,
-          0,
-        );
-        useMail.setState((s) => ({ messages: [reply, ...s.messages] }));
-        notify("mail", reply.fromName, reply.subject);
-      }, 5000);
-    }
   };
   const saveDraft = () => {
     if (value.body.trim() || value.subject.trim()) {
@@ -299,7 +172,7 @@ export default function Mail({ win }: AppProps) {
     setSelectedId(next?.id ?? null);
   };
   const quote = (m: Message) =>
-    `\n\nOn ${new Date(m.at).toLocaleString()}, ${m.fromName} wrote:\n> ${m.body.split("\n").join("\n> ")}`;
+    `\n\nOn ${new Date(m.at).toLocaleString(LOCALE)}, ${m.fromName} wrote:\n> ${m.body.split("\n").join("\n> ")}`;
   const reply = (m: Message, all = false) =>
     setCompose({
       to: all && m.to !== ME ? `${m.fromEmail}, ${m.to}` : m.fromEmail,
@@ -336,7 +209,7 @@ export default function Mail({ win }: AppProps) {
 
   const sender = selected ? contacts.find((c) => c.email === selected.fromEmail) : undefined;
   return (
-    <div className="relative flex h-full bg-surface">
+    <div className="relative flex h-full">
       <nav className="titlebar sidebar m-2 flex w-[200px] shrink-0 flex-col rounded-[18px]">
         <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pt-[42px] pb-2">
           <h3 className="px-2 pb-0.5 font-semibold text-[11px] text-muted">Mailboxes</h3>
@@ -362,7 +235,7 @@ export default function Mail({ win }: AppProps) {
           ))}
         </div>
       </nav>
-      <section className="flex w-[300px] shrink-0 flex-col border-line border-r">
+      <section className="flex w-[300px] shrink-0 flex-col border-line border-r bg-surface">
         <div className="titlebar toolbar gap-1">
           <div className="min-w-0 flex-1">
             <h1 className="truncate font-bold text-[14px]">{BOXES.find((b) => b.id === box)?.label}</h1>
@@ -446,7 +319,7 @@ export default function Mail({ win }: AppProps) {
           {listed.length === 0 && <p className="mt-10 text-center text-muted text-xs">No Messages</p>}
         </ul>
       </section>
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="flex min-w-0 flex-1 flex-col bg-surface">
         <div className="titlebar toolbar justify-end">
           {selected && (
             <>
@@ -495,7 +368,7 @@ export default function Mail({ win }: AppProps) {
                 <p className="text-[12px] text-muted">To: {selected.to === ME ? "Me" : selected.to}</p>
               </div>
               <span className="text-[12px] text-muted">
-                {new Date(selected.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                {new Date(selected.at).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" })}
               </span>
             </header>
             <p className="whitespace-pre-wrap pt-4 text-[13px] leading-relaxed">{selected.body}</p>

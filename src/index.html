@@ -39,6 +39,22 @@
         <feDisplacementMap in="SourceGraphic" in2="map" scale="40" xChannelSelector="R" yChannelSelector="G" />
       </filter>
     </svg>
+    <!--
+      Icon styles. Both filters turn brightness into opacity, so an icon's light shapes stay and its dark
+      details become cut-outs: white for Clear, the chosen tint for Tinted.
+    -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <filter id="icon-mono" color-interpolation-filters="sRGB">
+        <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0.3 0.65 0.2 0 -0.05" result="light" />
+        <feComposite in="light" in2="SourceGraphic" operator="in" />
+      </filter>
+      <filter id="icon-tint" color-interpolation-filters="sRGB">
+        <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0.3 0.65 0.2 0 -0.05" result="light" />
+        <feComposite in="light" in2="SourceGraphic" operator="in" result="shape" />
+        <feFlood style="flood-color: var(--icon-tint)" />
+        <feComposite in2="shape" operator="in" />
+      </filter>
+    </svg>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

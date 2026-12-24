@@ -2,6 +2,7 @@ import { Calendar, CalendarClock, Check, Flag, Inbox, Info, List, Plus } from "l
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { AppProps } from "../../os/apps";
 import { confirm } from "../../os/dialogs";
+import { LOCALE, timeOf } from "../../os/locale";
 import { useSystem } from "../../os/system";
 import { useCommand } from "../../os/windows";
 import { isOverdue, isToday, LIST_COLORS, patchReminder, type Reminder, useReminders } from "./store";
@@ -24,10 +25,8 @@ const SMART: { id: Smart; label: string; color: string; icon: ReactNode; match: 
 const dueLabel = (due: string) => {
   if (!due) return "";
   const date = new Date(due.includes("T") ? due : `${due}T00:00`);
-  const day = date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
-  return due.includes("T")
-    ? `${day}, ${date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`
-    : day;
+  const day = date.toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
+  return due.includes("T") ? `${day}, ${timeOf(date)}` : day;
 };
 
 function Row({ item, color, focus }: { item: Reminder; color: string; focus: boolean }) {
@@ -223,7 +222,7 @@ export default function Reminders({ win }: AppProps) {
   });
 
   return (
-    <div className="flex h-full bg-surface">
+    <div className="flex h-full">
       <nav className="titlebar sidebar m-2 flex w-[230px] shrink-0 flex-col rounded-[18px]">
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 pt-[42px] pb-2">
           <div className="grid grid-cols-2 gap-1.5">
@@ -314,7 +313,7 @@ export default function Reminders({ win }: AppProps) {
           </button>
         </div>
       </nav>
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="flex min-w-0 flex-1 flex-col bg-surface">
         <div className="titlebar toolbar justify-end">
           <button type="button" aria-label="New Reminder" className="tool" onClick={add}>
             <Plus />

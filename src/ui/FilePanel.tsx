@@ -24,9 +24,10 @@ import {
   uniqueName,
   useFs,
 } from "../os/fs";
+import { LOCALE } from "../os/locale";
 import { NodeGlyph } from "./FileIcon";
 
-const modified = (node: FsNode) => new Date(node.modifiedAt).toLocaleDateString(undefined, { dateStyle: "medium" });
+const modified = (node: FsNode) => new Date(node.modifiedAt).toLocaleDateString(LOCALE, { dateStyle: "medium" });
 
 function places(nodes: Nodes, withApps: boolean) {
   const named = (name: string) => findChild(nodes, HOME, name)?.id;

@@ -6,6 +6,7 @@ import type { AppProps } from "../../os/apps";
 import { confirm } from "../../os/dialogs";
 import { trashNodes } from "../../os/fileops";
 import { type FsNode, fileUrl, findChild, HOME, isInside, TRASH, useFs } from "../../os/fs";
+import { LOCALE } from "../../os/locale";
 import { useSystem } from "../../os/system";
 import { useCommand } from "../../os/windows";
 import { Slider } from "../../ui/Slider";
@@ -150,13 +151,13 @@ export default function Photos({ win }: AppProps) {
   const cell = 110 + size * 170;
   const months = new Map<string, FsNode[]>();
   for (const n of shown) {
-    const label = new Date(n.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    const label = new Date(n.createdAt).toLocaleDateString(LOCALE, { month: "long", year: "numeric" });
     months.set(label, [...(months.get(label) ?? []), n]);
   }
 
   return (
     <div
-      className="flex h-full bg-surface"
+      className="flex h-full"
       onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
       onDrop={(e) => {
         if (!e.dataTransfer.files.length) return;
@@ -244,7 +245,7 @@ export default function Photos({ win }: AppProps) {
           </div>
         </div>
       </nav>
-      <main className="relative flex min-w-0 flex-1 flex-col">
+      <main className="relative flex min-w-0 flex-1 flex-col bg-surface">
         <div className="titlebar toolbar gap-2">
           {current ? (
             <>

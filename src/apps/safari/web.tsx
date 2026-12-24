@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { LOCALE, timeOf } from "../../os/locale";
 
 export const START = "about:start";
 export const HISTORY = "about:history";
@@ -117,8 +118,7 @@ export function StartPage({ onOpen, private: privately }: { onOpen: (url: string
   );
 }
 
-const day = (t: number) =>
-  new Date(t).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+const day = (t: number) => new Date(t).toLocaleDateString(LOCALE, { weekday: "long", month: "long", day: "numeric" });
 
 /** History, grouped by day and searchable, as Safari shows it in a tab. */
 export function HistoryPage({ onOpen }: { onOpen: (url: string) => void }) {
@@ -150,9 +150,7 @@ export function HistoryPage({ onOpen }: { onOpen: (url: string) => void }) {
                 key={`${v.at}-${v.url}`}
                 className="group flex h-7 items-center gap-3 rounded-[6px] px-2 hover:bg-hover"
               >
-                <span className="w-16 shrink-0 text-muted text-xs tabular-nums">
-                  {new Date(v.at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
-                </span>
+                <span className="w-16 shrink-0 text-muted text-xs tabular-nums">{timeOf(v.at)}</span>
                 <button type="button" className="min-w-0 flex-1 truncate text-left" onClick={() => onOpen(v.url)}>
                   <span className="font-medium">{hostOf(v.url)}</span> <span className="text-muted">{v.url}</span>
                 </button>

@@ -1,9 +1,12 @@
-import { type ReactNode, useId } from "react";
+import { type CSSProperties, type ReactNode, useId } from "react";
+import { LOCALE } from "../os/locale";
 
 /*
  * Hand-drawn app icons on a 100×100 grid, in the layered Tahoe style: a full-bleed backdrop and a few
  * soft-shaded foreground shapes. .app-icon clips them to the squircle and adds the glass rim.
- * Every icon can appear many times at once (Dock, Launchpad, Finder), so gradient ids come from useId.
+ * The layers are marked for the Dark, Clear and Tinted icon styles (see "Icon styles" in index.css): .icon-bg is
+ * the backdrop, .icon-ink is dark ink drawn on a light one, and .icon-glyph is a white glyph with its --tone.
+ * Every icon can appear many times at once (Dock, Apps, Finder), so gradient ids come from useId.
  */
 
 /** useId output contains ":" which breaks url(#…) references. */
@@ -32,7 +35,7 @@ export function FinderIcon() {
     <Svg>
       <Fill id={`${u}l`} from="#3fb5ff" to="#0a64eb" />
       <Fill id={`${u}r`} from="#f4f9ff" to="#cfe5ff" />
-      <rect width="100" height="100" fill={`url(#${u}r)`} />
+      <rect className="icon-face" width="100" height="100" fill={`url(#${u}r)`} />
       <path d="M0 0h55c-4 15-8 30-10 47h8c-2 18-1 35 2 53H0z" fill={`url(#${u}l)`} />
       <g fill="#0d2d5c">
         <rect x="27" y="27" width="6.5" height="17" rx="3.25" />
@@ -48,7 +51,7 @@ export function TerminalIcon() {
   return (
     <Svg>
       <Fill id={`${u}b`} from="#4a4a50" to="#141416" />
-      <rect width="100" height="100" fill={`url(#${u}b)`} />
+      <rect className="icon-bg" width="100" height="100" fill={`url(#${u}b)`} />
       <rect x="13" y="16" width="74" height="68" rx="11" fill="#000" fillOpacity=".35" />
       <rect x="13.5" y="16.5" width="73" height="67" rx="10.5" fill="none" stroke="#fff" strokeOpacity=".14" />
       <g fill="none" stroke="#f2f2f2" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round">
@@ -65,7 +68,7 @@ export function TextEditIcon() {
     <Svg>
       <Fill id={`${u}b`} from="#f5f5f7" to="#d4d4da" />
       <Fill id={`${u}p`} from="#ffffff" to="#f1f1f4" />
-      <rect width="100" height="100" fill={`url(#${u}b)`} />
+      <rect className="icon-bg" width="100" height="100" fill={`url(#${u}b)`} />
       <rect x="23" y="15" width="54" height="72" rx="5" fill="#000" fillOpacity=".12" transform="translate(0 2)" />
       <rect x="23" y="15" width="54" height="72" rx="5" fill={`url(#${u}p)`} />
       <g stroke="#c4c4cc" strokeWidth="2.5" strokeLinecap="round">
@@ -91,7 +94,7 @@ export function SafariIcon() {
     <Svg>
       <Fill id={`${u}b`} from="#ffffff" to="#e2e2e8" />
       <Fill id={`${u}d`} from="#5ed0ff" to="#0b5fe6" />
-      <rect width="100" height="100" fill={`url(#${u}b)`} />
+      <rect className="icon-bg" width="100" height="100" fill={`url(#${u}b)`} />
       <circle cx="50" cy="50" r="38" fill={`url(#${u}d)`} />
       <circle cx="50" cy="50" r="37.5" fill="none" stroke="#fff" strokeOpacity=".35" />
       <g stroke="#fff" strokeOpacity=".8" strokeLinecap="round">
@@ -118,7 +121,7 @@ export function NotesIcon() {
   return (
     <Svg>
       <Fill id={`${u}t`} from="#ffe066" to="#ffc300" />
-      <rect width="100" height="100" fill="#fdfdfb" />
+      <rect className="icon-bg" width="100" height="100" fill="#fdfdfb" />
       <rect width="100" height="30" fill={`url(#${u}t)`} />
       <path d="M0 30h100" stroke="#000" strokeOpacity=".12" strokeWidth="1" strokeDasharray="2 3" />
       <g stroke="#d9d6cc" strokeWidth="2">
@@ -136,7 +139,7 @@ export function PreviewIcon() {
     <Svg>
       <Fill id={`${u}b`} from="#e8f2ff" to="#b9d7ff" />
       <Fill id={`${u}s`} from="#7cc8ff" to="#d8efff" />
-      <rect width="100" height="100" fill={`url(#${u}b)`} />
+      <rect className="icon-bg" width="100" height="100" fill={`url(#${u}b)`} />
       <rect x="22" y="20" width="58" height="50" rx="5" fill="#fff" transform="rotate(-9 51 45)" opacity=".7" />
       <g transform="rotate(5 50 54)">
         <rect x="18" y="26" width="64" height="54" rx="5" fill="#000" fillOpacity=".12" transform="translate(0 2)" />
@@ -155,8 +158,8 @@ export function MusicIcon() {
   return (
     <Svg>
       <Fill id={`${u}b`} from="#ff6a7f" to="#f5213e" />
-      <rect width="100" height="100" fill={`url(#${u}b)`} />
-      <g fill="#fff">
+      <rect className="icon-bg" width="100" height="100" fill={`url(#${u}b)`} />
+      <g fill="#fff" className="icon-glyph" style={{ "--tone": "#ff4d63" } as CSSProperties}>
         <path d="M41 30l35-8v9l-35 8z" />
         <rect x="41" y="30" width="5" height="40" rx="1" />
         <rect x="71" y="22" width="5" height="40" rx="1" />
@@ -172,7 +175,7 @@ export function CalendarIcon() {
   const now = new Date();
   return (
     <Svg>
-      <rect width="100" height="100" fill="#fff" />
+      <rect className="icon-bg" width="100" height="100" fill="#fff" />
       <text
         x="50"
         y="30"
@@ -182,12 +185,13 @@ export function CalendarIcon() {
         fontWeight="600"
         fontFamily="var(--font-sans)"
       >
-        {now.toLocaleDateString(undefined, { weekday: "short" }).toUpperCase()}
+        {now.toLocaleDateString(LOCALE, { weekday: "short" }).toUpperCase()}
       </text>
       <text
         x="50"
         y="80"
         textAnchor="middle"
+        className="icon-ink"
         fill="#1c1c1e"
         fontSize="54"
         fontWeight="300"
@@ -205,7 +209,7 @@ export function CalculatorIcon() {
   return (
     <Svg>
       <Fill id={`${u}b`} from="#4a4a4f" to="#1c1c1e" />
-      <rect width="100" height="100" fill={`url(#${u}b)`} />
+      <rect className="icon-bg" width="100" height="100" fill={`url(#${u}b)`} />
       {keys.map(({ col, row }) => {
         let color = "#5b5b60";
         if (col === 3) color = "#ff9f0a";
@@ -232,7 +236,7 @@ export function SettingsIcon() {
     <Svg>
       <Fill id={`${u}b`} from="#d9d9de" to="#8e8e94" />
       <Fill id={`${u}g`} from="#6c6c72" to="#2c2c30" />
-      <rect width="100" height="100" fill={`url(#${u}b)`} />
+      <rect className="icon-bg" width="100" height="100" fill={`url(#${u}b)`} />
       <path d={gear(38, 31, 14)} fill={`url(#${u}g)`} />
       <circle cx="50" cy="50" r="24" fill="#e6e6ea" />
       <path d={gear(18, 14, 10)} fill={`url(#${u}g)`} />
@@ -246,7 +250,7 @@ function InfoGlyph({ from, to }: { from: string; to: string }) {
   return (
     <Svg>
       <Fill id={`${u}b`} from={from} to={to} />
-      <rect width="100" height="100" fill={`url(#${u}b)`} />
+      <rect className="icon-bg" width="100" height="100" fill={`url(#${u}b)`} />
       <circle cx="50" cy="50" r="30" fill="none" stroke="#fff" strokeWidth="5" />
       <circle cx="50" cy="36" r="4" fill="#fff" />
       <rect x="46.5" y="45" width="7" height="22" rx="3.5" fill="#fff" />
@@ -257,32 +261,23 @@ function InfoGlyph({ from, to }: { from: string; to: string }) {
 export const InfoIcon = () => <InfoGlyph from="#b8b8bf" to="#6b6b72" />;
 export const AboutIcon = () => <InfoGlyph from="#62a8ff" to="#1f62e0" />;
 
-const LAUNCHPAD_DOTS = [
-  "#ff5f57",
-  "#ff9f0a",
-  "#ffd60a",
-  "#34c759",
-  "#0a84ff",
-  "#bf5af2",
-  "#ff375f",
-  "#30d5c8",
-  "#5e5ce6",
-];
+const APPS_TILES = ["#ff5f57", "#ff9f0a", "#ffd60a", "#34c759", "#0a84ff", "#bf5af2", "#ff375f", "#30d5c8", "#5e5ce6"];
 
-export function LaunchpadIcon() {
+/** The Apps view in the Dock: a sheet of small tiles. */
+export function AppsIcon() {
   const u = useUid();
   return (
     <div className="app-icon">
       <Svg>
-        <Fill id={`${u}b`} from="#f2f2f6" to="#c9c9d1" />
-        <rect width="100" height="100" fill={`url(#${u}b)`} />
-        {LAUNCHPAD_DOTS.map((color, i) => (
+        <Fill id={`${u}b`} from="#fbfbfd" to="#d9d9e1" />
+        <rect className="icon-bg" width="100" height="100" fill={`url(#${u}b)`} />
+        {APPS_TILES.map((color, i) => (
           <rect
             key={color}
-            x={20 + (i % 3) * 22}
-            y={20 + Math.floor(i / 3) * 22}
-            width="16"
-            height="16"
+            x={19 + (i % 3) * 22.5}
+            y={19 + Math.floor(i / 3) * 22.5}
+            width="17"
+            height="17"
             rx="5"
             fill={color}
           />

@@ -1,6 +1,7 @@
 import { Check, Headphones, Keyboard, Laptop, Lock, Mouse, Speaker, Wifi } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { APPS } from "../../os/apps";
+import { DEVICES, type DeviceKind, NETWORKS } from "../../os/devices";
 import { formatSize, ROOT, sizeOf, useFs } from "../../os/fs";
 import { useMusic } from "../../os/music";
 import { useSettings } from "../../os/settings";
@@ -27,13 +28,6 @@ const scale = (left: string, right: string, control: ReactNode) => (
     {right}
   </span>
 );
-
-const NETWORKS: { name: string; secure: boolean; bars: number }[] = [
-  { name: "Home Network", secure: true, bars: 3 },
-  { name: "Kafe Misafir", secure: false, bars: 2 },
-  { name: "Office-5G", secure: true, bars: 3 },
-  { name: "iPhone", secure: true, bars: 1 },
-];
 
 function Bars({ bars }: { bars: number }) {
   return (
@@ -95,12 +89,12 @@ export function WifiPane() {
   );
 }
 
-const DEVICES: { name: string; icon: ReactNode; kind: string }[] = [
-  { name: "Magic Keyboard", icon: <Keyboard size={16} />, kind: "Keyboard" },
-  { name: "Magic Mouse", icon: <Mouse size={16} />, kind: "Mouse" },
-  { name: "AirPods Pro", icon: <Headphones size={16} />, kind: "Headphones" },
-  { name: "HomePod mini", icon: <Speaker size={16} />, kind: "Speaker" },
-];
+const DEVICE_ICONS: Record<DeviceKind, ReactNode> = {
+  Keyboard: <Keyboard size={16} />,
+  Mouse: <Mouse size={16} />,
+  Headphones: <Headphones size={16} />,
+  Speaker: <Speaker size={16} />,
+};
 
 export function BluetoothPane() {
   const on = useSettings((s) => s.bluetooth);
@@ -120,7 +114,7 @@ export function BluetoothPane() {
           {DEVICES.map((d) => (
             <div key={d.name} className="group-row">
               <span className="flex items-center gap-2.5">
-                <span className="grid size-7 place-items-center rounded-full bg-hover">{d.icon}</span>
+                <span className="grid size-7 place-items-center rounded-full bg-hover">{DEVICE_ICONS[d.kind]}</span>
                 <span>
                   <p>{d.name}</p>
                   <p className="text-muted text-xs">{connected.includes(d.name) ? "Connected" : "Not Connected"}</p>

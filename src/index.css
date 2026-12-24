@@ -5,6 +5,17 @@
 @theme inline {
   --font-sans: -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
+  /* AppKit's text styles: body is 13 pt, subheadline 11 pt, titles 15, 17 and 22 pt. */
+  --text-xs: 11px;
+  --text-xs--line-height: 14px;
+  --text-sm: 13px;
+  --text-sm--line-height: 16px;
+  --text-base: 15px;
+  --text-base--line-height: 20px;
+  --text-lg: 17px;
+  --text-lg--line-height: 22px;
+  --text-2xl: 22px;
+  --text-2xl--line-height: 26px;
   --color-accent: var(--accent);
   --color-window: var(--window);
   --color-surface: var(--surface);
@@ -20,8 +31,9 @@
 :root {
   --accent: #007aff;
   --window: rgb(236 236 236 / 0.8);
-  --window-solid: #ececec;
-  --surface: #ffffff;
+  /* --wall is the wallpaper's colour while "Tint window background with wallpaper color" is on. */
+  --window-solid: color-mix(in srgb, #ececec, var(--wall, #ececec) 6%);
+  --surface: color-mix(in srgb, #ffffff, var(--wall, #ffffff) 2%);
   --fg: rgb(0 0 0 / 0.85);
   --muted: rgb(0 0 0 / 0.5);
   --line: rgb(0 0 0 / 0.1);
@@ -40,14 +52,19 @@
   --rim-edge: rgb(255 255 255 / 0.35);
   --glass-glow: rgb(255 255 255 / 0.45);
   --glass-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 8px 28px rgb(0 0 0 / 0.14);
-  --sidebar: rgb(248 248 251 / 0.55);
+  --sidebar: rgb(248 248 251 / 0.66);
+  /* Outline that lifts the battery's bolt off its fill. */
+  --bolt-edge: #fff;
+  --side-row: 28px;
+  --side-icon: 16px;
+  --side-text: 13px;
   color-scheme: light;
 }
 
 :root.dark {
   --window: rgb(40 40 42 / 0.8);
-  --window-solid: #2a2a2c;
-  --surface: #1e1e1e;
+  --window-solid: color-mix(in srgb, #2a2a2c, var(--wall, #2a2a2c) 9%);
+  --surface: color-mix(in srgb, #1e1e1e, var(--wall, #1e1e1e) 8%);
   --fg: rgb(255 255 255 / 0.88);
   --muted: rgb(255 255 255 / 0.55);
   --line: rgb(255 255 255 / 0.1);
@@ -65,7 +82,38 @@
   --glass-glow: rgb(255 255 255 / 0.08);
   --glass-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 8px 28px rgb(0 0 0 / 0.36);
   --sidebar: rgb(44 44 50 / 0.5);
+  --bolt-edge: #000;
   color-scheme: dark;
+}
+
+/* Appearance → Liquid Glass → Tinted: the same material with more body, for contrast. */
+:root[data-glass="tinted"] {
+  --glass-clear: rgb(246 247 250 / 0.66);
+  --glass-regular: rgb(246 247 250 / 0.8);
+  --glass-thick: rgb(248 248 251 / 0.86);
+  --sidebar: rgb(246 246 250 / 0.84);
+}
+:root.dark[data-glass="tinted"] {
+  --glass-clear: rgb(34 35 40 / 0.68);
+  --glass-regular: rgb(32 33 38 / 0.8);
+  --glass-thick: rgb(36 36 41 / 0.86);
+  --sidebar: rgb(40 40 46 / 0.84);
+}
+
+/* Appearance → Sidebar icon size. */
+:root[data-sidebar="small"] {
+  --side-row: 24px;
+  --side-icon: 13px;
+  --side-text: 11px;
+}
+:root[data-sidebar="large"] {
+  --side-row: 32px;
+  --side-icon: 20px;
+  --side-text: 15px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--highlight-color, var(--accent)) 38%, transparent);
 }
 
 html,
@@ -77,11 +125,15 @@ body,
   user-select: none;
   -webkit-font-smoothing: antialiased;
   font-family: var(--font-sans);
-  font-size: 13px;
   letter-spacing: -0.006em;
   color: var(--fg);
   background: #000;
   cursor: default;
+}
+
+/* On the body, not the root: rem has to stay 16px or every spacing step shrinks with the text. */
+body {
+  font-size: 13px;
 }
 
 input,
@@ -92,6 +144,13 @@ textarea,
 
 button {
   cursor: default;
+}
+
+/* Keyboard focus wears the accent colour, as in AppKit. In the base layer so outline-none still wins. */
+@layer base {
+  :focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  }
 }
 
 /* ---------- Materials ---------- */
@@ -135,6 +194,24 @@ button {
   --glass-shadow: 0 0 #0000;
 }
 
+/* Spotlight: clearer than a menu, so the wallpaper stays readable through it, but free of the lens like one. */
+.spotlight-glass {
+  @apply glass;
+  --tint: var(--glass-regular);
+  --blur: 34px;
+  --refract: ;
+}
+
+/* A Control Center module: glass floating straight over the desktop, tinted enough to carry a label. */
+.control-module {
+  @apply glass text-fg;
+  --tint: var(--glass-regular);
+  --blur: 24px;
+  /* Chromium leaves the backdrop unblurred when the lens runs on boxes this small. */
+  --refract: ;
+  --glass-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 4px 18px rgb(0 0 0 / 0.16);
+}
+
 /* Unified title bar + toolbar height; windows marked `unified` put their own toolbar here. */
 @utility toolbar {
   display: flex;
@@ -172,6 +249,10 @@ button {
   box-shadow:
     0 0 0 0.5px rgb(0 0 0 / 0.28),
     0 24px 64px 6px rgb(0 0 0 / 0.36);
+}
+.window:not([data-clipped]) {
+  /* biome-ignore lint/complexity/noImportantStyles: motion writes the clip as an inline style */
+  clip-path: none !important;
 }
 .window[data-unified="true"] {
   border-radius: 26px;
@@ -225,6 +306,24 @@ button {
 .sidebar::after {
   bottom: -8px;
   background: radial-gradient(circle at 0 0, transparent 25px, var(--surface) 25.5px);
+}
+
+/*
+ * At fractional display scales (125%, 175%) the margin and the content next to it round to different device
+ * pixels and the wallpaper shows through as a hairline, so the content reaches one pixel under the margin.
+ */
+.sidebar:not(.sidebar-over) + * {
+  box-shadow: -1px 0 0 var(--surface);
+}
+
+/* Over full-bleed content (Maps) the sidebar floats on its own, with no opaque margin to paint. */
+.sidebar-over {
+  position: absolute;
+  --glass-shadow: 0 2px 14px rgb(0 0 0 / 0.18);
+}
+.sidebar-over::before,
+.sidebar-over::after {
+  content: none;
 }
 
 .light {
@@ -287,6 +386,8 @@ body.dragging iframe {
 
 .app-icon {
   @apply relative grid place-items-center size-full overflow-hidden rounded-[22.5%];
+  /* Photos blends its petals; without this the blend isolates the window around it and breaks that window's glass. */
+  isolation: isolate;
   box-shadow:
     0 0.5px 1px rgb(0 0 0 / 0.25),
     0 3px 8px rgb(0 0 0 / 0.18);
@@ -314,6 +415,79 @@ body.dragging iframe {
     linear-gradient(#000 0 0);
   opacity: 0.8;
   pointer-events: none;
+}
+
+/*
+ * Icon styles (Appearance → Icon & widget style). Icons mark their layers: .icon-bg is the backdrop, .icon-ink
+ * is dark ink, .icon-glyph and .icon-stroke are white glyphs that know their colour (--tone).
+ */
+:root[data-icons="dark"] .icon-bg {
+  fill: #232326;
+}
+:root[data-icons="dark"] .icon-face {
+  fill: #2c3648;
+}
+:root[data-icons="dark"] .icon-ink {
+  fill: #fff;
+}
+:root[data-icons="dark"] .icon-glyph {
+  fill: var(--tone);
+}
+:root[data-icons="dark"] .icon-stroke {
+  stroke: var(--tone);
+}
+.icon-blend {
+  mix-blend-mode: multiply;
+}
+:root[data-icons="dark"] .icon-blend {
+  mix-blend-mode: screen;
+}
+:root[data-icons="dark"] .icon-cut {
+  fill: #232326;
+}
+:root[data-icons="dark"] .app-icon::before {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0) 60%);
+}
+:root[data-icons="dark"] .app-icon::after {
+  opacity: 0.4;
+}
+
+:root:is([data-icons^="clear"], [data-icons^="tinted"]) .icon-bg {
+  fill: transparent;
+}
+:root:is([data-icons^="clear"], [data-icons^="tinted"]) .icon-face {
+  fill: rgb(255 255 255 / 0.55);
+}
+:root:is([data-icons^="clear"], [data-icons^="tinted"]) .icon-ink {
+  fill: #fff;
+}
+:root[data-icons^="clear"] .app-icon {
+  background: rgb(255 255 255 / 0.3);
+  backdrop-filter: blur(8px) saturate(160%);
+}
+:root[data-icons="clear-dark"] .app-icon {
+  background: rgb(20 22 28 / 0.42);
+}
+:root[data-icons^="clear"] .app-icon > svg {
+  filter: url("#icon-mono") drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.2));
+}
+:root[data-icons="tinted-dark"] .app-icon {
+  background: linear-gradient(
+    color-mix(in srgb, var(--icon-tint) 26%, #1b1b1f),
+    color-mix(in srgb, var(--icon-tint) 12%, #101013)
+  );
+}
+:root[data-icons="tinted-dark"] .app-icon > svg {
+  filter: url("#icon-tint");
+}
+:root[data-icons="tinted-light"] .app-icon {
+  background: linear-gradient(color-mix(in srgb, var(--icon-tint), white 22%), var(--icon-tint));
+}
+:root[data-icons="tinted-light"] .app-icon > svg {
+  filter: url("#icon-mono");
+}
+:root:is([data-icons^="clear"], [data-icons^="tinted"]) .app-icon::before {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0) 55%);
 }
 
 /* ---------- Controls ---------- */
@@ -387,6 +561,14 @@ body.dragging iframe {
 }
 .toolbar .tool:hover {
   background-color: var(--hover);
+}
+
+/* Music's floating player. */
+.player-bar {
+  @apply glass absolute inset-x-4 bottom-4 z-10 flex h-[60px] items-center gap-3 rounded-full px-4;
+  --tint: var(--glass-regular);
+  --blur: 26px;
+  --refract: ;
 }
 
 /* Pop-up button: native select with a double chevron. */
@@ -524,6 +706,30 @@ input[type="radio"] {
   box-shadow: 0 -0.5px 0 var(--line);
 }
 
+/*
+ * The Lock Screen clock is cut from glass: translucent numerals that brighten what is behind them, with a lit
+ * upper edge drawn by a second copy of the text.
+ */
+.lock-clock {
+  position: relative;
+  font-size: clamp(110px, 17vh, 190px);
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  color: rgb(255 255 255 / 0.62);
+  text-shadow: 0 6px 30px rgb(0 0 0 / 0.16);
+}
+.lock-clock::after {
+  content: attr(data-time);
+  position: absolute;
+  inset: 0;
+  color: transparent;
+  background: linear-gradient(170deg, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.1) 45%, rgb(255 255 255 / 0.4) 95%);
+  background-clip: text;
+  text-shadow: none;
+}
+
 /* ---------- Scrollbars ---------- */
 
 ::-webkit-scrollbar {
@@ -534,10 +740,14 @@ input[type="radio"] {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgb(127 127 127 / 0.45);
+  background-color: rgb(127 127 127 / 0.45);
   border-radius: 10px;
   border: 3px solid transparent;
   background-clip: content-box;
+}
+/* "When scrolling": the bar stays out of sight until the pointer is over its pane. */
+:root[data-scrollbars="scrolling"] :not(:hover)::-webkit-scrollbar-thumb {
+  background-color: transparent;
 }
 ::-webkit-scrollbar-corner {
   background: transparent;

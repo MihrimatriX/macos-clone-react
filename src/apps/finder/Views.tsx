@@ -14,12 +14,13 @@ import {
   sizeOf,
   useFs,
 } from "../../os/fs";
+import { LOCALE } from "../../os/locale";
 import { useSystem } from "../../os/system";
 import { allowDrop, dropInto, startDrag } from "../../ui/dnd";
 import { NodeGlyph, TagDots } from "../../ui/FileIcon";
 import type { MenuItem } from "../../ui/Menu";
 
-const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const when = (t: number) => new Date(t).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" });
 
 /** The preview pane shared by column and gallery views: a large glyph or image with the item's details. */
 function Preview({ node, large = false }: { node: FsNode; large?: boolean }) {

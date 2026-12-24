@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, PanelLeft, Plus, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AppProps } from "../../os/apps";
+import { LOCALE } from "../../os/locale";
 import { useCommand } from "../../os/windows";
 import { Segmented } from "../../ui/Segmented";
 import { EventSheet } from "./EventSheet";
@@ -88,7 +89,7 @@ function MiniMonth({
     <div className="text-[10px]">
       {title && (
         <p className="mb-1 px-1 font-semibold text-[12px] text-red-500">
-          {new Date(year, month).toLocaleDateString(undefined, { month: "long" })}
+          {new Date(year, month).toLocaleDateString(LOCALE, { month: "long" })}
         </p>
       )}
       <div className="grid grid-cols-7 text-center">
@@ -96,7 +97,7 @@ function MiniMonth({
           .slice(0, 7)
           .map((d) => (
             <span key={d.toISOString()} className="text-muted">
-              {d.toLocaleDateString(undefined, { weekday: "narrow" })}
+              {d.toLocaleDateString(LOCALE, { weekday: "narrow" })}
             </span>
           ))}
         {monthGrid(year, month).map((d) => {
@@ -192,12 +193,12 @@ export default function Calendar({ win }: AppProps) {
       <b>{cursor.getFullYear()}</b>
     ) : view === "day" ? (
       <>
-        <b>{cursor.toLocaleDateString(undefined, { day: "numeric", month: "long" })}</b> {cursor.getFullYear()}
-        <span className="ml-2 text-[15px] text-muted">{cursor.toLocaleDateString(undefined, { weekday: "long" })}</span>
+        <b>{cursor.toLocaleDateString(LOCALE, { day: "numeric", month: "long" })}</b> {cursor.getFullYear()}
+        <span className="ml-2 text-[15px] text-muted">{cursor.toLocaleDateString(LOCALE, { weekday: "long" })}</span>
       </>
     ) : (
       <>
-        <b>{cursor.toLocaleDateString(undefined, { month: "long" })}</b> {cursor.getFullYear()}
+        <b>{cursor.toLocaleDateString(LOCALE, { month: "long" })}</b> {cursor.getFullYear()}
       </>
     );
 
@@ -208,40 +209,42 @@ export default function Calendar({ win }: AppProps) {
     : [];
 
   return (
-    <div className="flex h-full bg-surface">
+    <div className={`flex h-full ${sidebar ? "" : "bg-surface"}`}>
       {sidebar && (
-        <aside className="sidebar flex w-52 shrink-0 flex-col gap-4 overflow-y-auto px-3 pt-[52px] pb-3">
-          <div>
-            <p className="mb-1 px-1 font-semibold text-[11px] text-muted">Calendars</p>
-            {(Object.entries(CALENDARS) as [CalendarId, (typeof CALENDARS)[CalendarId]][]).map(([id, cal]) => (
-              <label key={id} className="flex h-6 items-center gap-2 rounded-[5px] px-1 text-[13px] hover:bg-hover">
-                <input
-                  type="checkbox"
-                  className="size-3.5 rounded"
-                  style={{ accentColor: cal.color }}
-                  checked={!hidden.includes(id)}
-                  onChange={(e) =>
-                    useCalendar.setState({
-                      hidden: e.target.checked ? hidden.filter((h) => h !== id) : [...hidden, id],
-                    })
-                  }
-                />
-                {cal.name}
-              </label>
-            ))}
-          </div>
-          <div className="mt-auto">
-            <MiniMonth
-              year={cursor.getFullYear()}
-              month={cursor.getMonth()}
-              selected={isoDate(cursor)}
-              marks={marks}
-              onPick={openDay}
-            />
+        <aside className="titlebar sidebar m-2 flex w-[208px] shrink-0 flex-col rounded-[18px]">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-[42px] pb-3">
+            <div>
+              <p className="mb-1 px-1 font-semibold text-[11px] text-muted">Calendars</p>
+              {(Object.entries(CALENDARS) as [CalendarId, (typeof CALENDARS)[CalendarId]][]).map(([id, cal]) => (
+                <label key={id} className="flex h-6 items-center gap-2 rounded-[5px] px-1 text-[13px] hover:bg-hover">
+                  <input
+                    type="checkbox"
+                    className="size-3.5 rounded"
+                    style={{ accentColor: cal.color }}
+                    checked={!hidden.includes(id)}
+                    onChange={(e) =>
+                      useCalendar.setState({
+                        hidden: e.target.checked ? hidden.filter((h) => h !== id) : [...hidden, id],
+                      })
+                    }
+                  />
+                  {cal.name}
+                </label>
+              ))}
+            </div>
+            <div className="mt-auto">
+              <MiniMonth
+                year={cursor.getFullYear()}
+                month={cursor.getMonth()}
+                selected={isoDate(cursor)}
+                marks={marks}
+                onPick={openDay}
+              />
+            </div>
           </div>
         </aside>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col bg-surface">
         <div className={`titlebar toolbar ${sidebar ? "pl-3" : "pl-[84px]"}`}>
           <button
             type="button"
@@ -267,17 +270,16 @@ export default function Calendar({ win }: AppProps) {
               ]}
             />
           </div>
-          <div className="relative">
-            <Search size={12} className="pointer-events-none absolute top-1.5 left-2 text-muted" />
+          <label className="search-field w-36">
+            <Search size={14} className="shrink-0" />
             <input
               type="search"
               aria-label="Search events"
               placeholder="Search"
-              className="h-6 w-32 rounded-[6px] bg-hover pr-2 pl-6 text-[12px] outline-none focus:w-44"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-          </div>
+          </label>
         </div>
         <div className="flex items-center px-5 pb-2">
           <h2 className="flex-1 text-[26px]">{heading}</h2>
@@ -308,7 +310,7 @@ export default function Calendar({ win }: AppProps) {
                   <span className="size-2.5 rounded-full" style={{ background: colorOf(e) }} />
                   <span className="flex-1 font-medium">{e.title}</span>
                   <span className="text-muted tabular-nums">
-                    {new Date(`${e.date}T${e.time}`).toLocaleDateString(undefined, { dateStyle: "medium" })} {e.time}
+                    {new Date(`${e.date}T${e.time}`).toLocaleDateString(LOCALE, { dateStyle: "medium" })} {e.time}
                   </span>
                 </button>
               </li>
@@ -326,7 +328,7 @@ export default function Calendar({ win }: AppProps) {
             <div className="grid grid-cols-7 border-line border-b text-[11px] text-muted">
               {days.slice(0, 7).map((d) => (
                 <span key={d.toISOString()} className="px-2 py-1 text-right">
-                  {d.toLocaleDateString(undefined, { weekday: "short" })}
+                  {d.toLocaleDateString(LOCALE, { weekday: "short" })}
                 </span>
               ))}
             </div>
@@ -367,7 +369,7 @@ export default function Calendar({ win }: AppProps) {
               {days.map((d) => (
                 <div key={d.toISOString()} className="flex flex-col gap-0.5 border-line border-l px-1 pb-1">
                   <span className="flex items-center justify-end gap-1 py-1">
-                    {d.toLocaleDateString(undefined, { weekday: "short" })}
+                    {d.toLocaleDateString(LOCALE, { weekday: "short" })}
                     <span
                       className={`grid size-[22px] place-items-center rounded-full text-xs ${isoDate(d) === today ? "bg-red-500 font-semibold text-white" : "text-fg"}`}
                     >

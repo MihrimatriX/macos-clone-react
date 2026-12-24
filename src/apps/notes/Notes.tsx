@@ -1,6 +1,7 @@
 import { CircleCheck, Folder, Inbox, List, Pin, Plus, Search, SquarePen, Type } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AppProps } from "../../os/apps";
+import { LOCALE } from "../../os/locale";
 import { useSystem } from "../../os/system";
 import { useCommand } from "../../os/windows";
 import { Sidebar } from "../../ui/Sidebar";
@@ -192,7 +193,7 @@ export default function Notes({ win }: AppProps) {
         {selected ? (
           <div className="flex min-h-0 flex-1 flex-col px-8 pb-6">
             <p className="pb-3 text-center text-muted text-xs">
-              {new Date(selected.modifiedAt).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" })}
+              {new Date(selected.modifiedAt).toLocaleString(LOCALE, { dateStyle: "long", timeStyle: "short" })}
             </p>
             <input
               ref={titleField}

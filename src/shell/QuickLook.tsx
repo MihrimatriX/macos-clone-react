@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { appsForMime } from "../os/apps";
 import { children, displayName, type FsNode, fileUrl, formatSize, isText, kindLabel, sizeOf, useFs } from "../os/fs";
+import { LOCALE } from "../os/locale";
 import { openNode } from "../os/windows";
 import { NodeGlyph } from "../ui/FileIcon";
 import { isRichDoc, sanitizeHtml } from "../ui/sanitize";
@@ -90,7 +91,7 @@ function Body({ node }: { node: FsNode }) {
           {node.kind === "dir" ? `${count} ${count === 1 ? "item" : "items"} · ` : ""}
           {formatSize(sizeOf(nodes, node.id))}
         </p>
-        <p className="text-muted text-xs">Modified {new Date(node.modifiedAt).toLocaleString()}</p>
+        <p className="text-muted text-xs">Modified {new Date(node.modifiedAt).toLocaleString(LOCALE)}</p>
       </div>
     </div>
   );

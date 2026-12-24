@@ -83,6 +83,9 @@ function minimizeTransform(rect: Rect, effect: "genie" | "scale", dock: "bottom"
 
 const FULL_CLIP = "polygon(-20% -20%, 120% -20%, 120% 120%, -20% 120%)";
 
+const setClipped = (id: string, clipped: boolean) =>
+  document.querySelector(`.window[data-win="${id}"]`)?.toggleAttribute("data-clipped", clipped);
+
 export function Window({ id, layout }: { id: string; layout: WindowLayout }) {
   const win = useWindows((s) => s.wins.find((w) => w.id === id));
   const active = useWindows((s) => s.focusedId === id);
@@ -198,11 +201,12 @@ export function Window({ id, layout }: { id: string; layout: WindowLayout }) {
           style={{ transformOrigin: win.minimized ? "50% 100%" : "50% 50%" }}
           transition={{ duration, ease: EASE }}
           // A clip-path makes the window a backdrop root, which would stop its sidebar's glass from blurring the
-          // windows behind it, so the genie's clip is only kept while it animates.
-          onAnimationComplete={() => {
-            const el = document.querySelector<HTMLElement>(`.window[data-win="${id}"]`);
-            if (el && !useWindows.getState().wins.find((w) => w.id === id)?.minimized) el.style.clipPath = "";
-          }}
+          // windows behind it, so the genie's clip only counts while it animates (see .window in index.css).
+          // Clearing the style is not enough: motion writes it back on the next render.
+          onAnimationStart={() => setClipped(id, true)}
+          onAnimationComplete={() =>
+            setClipped(id, useWindows.getState().wins.find((w) => w.id === id)?.minimized ?? false)
+          }
           onDoubleClick={(e) => {
             const target = e.target as HTMLElement;
             if (target.closest(".titlebar") && !target.closest(INTERACTIVE)) onTitleDoubleClick();

@@ -1,6 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { activateApp } from "../os/hotkeys";
+import { hourStyle, LOCALE } from "../os/locale";
 import { useIsDark, useSettings } from "../os/settings";
 import { useSystem } from "../os/system";
 import { WALLPAPERS } from "../os/wallpapers";
@@ -11,6 +12,7 @@ export function Login() {
   const userName = useSettings((s) => s.userName);
   const wallpaper = useSettings((s) => WALLPAPERS[s.wallpaper] ?? WALLPAPERS[0]);
   const dark = useIsDark();
+  const h24 = useSettings((s) => s.clock24h);
   const setPhase = useSystem((s) => s.setPhase);
   const [now, setNow] = useState(() => new Date());
 
@@ -19,16 +21,21 @@ export function Login() {
     return () => clearInterval(timer);
   }, []);
 
+  const time = now
+    .toLocaleTimeString(LOCALE, { hour: hourStyle(h24), minute: "2-digit", hour12: !h24 })
+    .replace(/\s*[ap]m$/i, "");
   return (
-    <div className="fixed inset-0 overflow-hidden text-white">
-      <div className="absolute -inset-8 blur-xl" style={{ background: dark ? wallpaper?.dark : wallpaper?.light }} />
-      <div className="relative flex h-full flex-col items-center justify-between py-[12vh] [text-shadow:0_1px_4px_rgb(0_0_0/0.4)]">
+    <div
+      className="fixed inset-0 overflow-hidden text-white"
+      style={{ background: dark ? wallpaper?.dark : wallpaper?.light }}
+    >
+      <div className="relative flex h-full flex-col items-center justify-between pt-[9vh] pb-[7vh] [text-shadow:0_1px_4px_rgb(0_0_0/0.3)]">
         <div className="text-center">
-          <p className="font-medium text-xl">
-            {now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
+          <p className="font-semibold text-[22px] text-white/90">
+            {now.toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" })}
           </p>
-          <p className="font-bold text-8xl tracking-tight">
-            {now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+          <p className="lock-clock" data-time={time}>
+            {time}
           </p>
         </div>
         <form
@@ -47,8 +54,8 @@ export function Login() {
             for (const appId of loginItems) activateApp(appId);
           }}
         >
-          <Avatar size={72} />
-          <p className="font-semibold text-base">{userName}</p>
+          <Avatar size={56} />
+          <p className="font-semibold text-[15px]">{userName}</p>
           <div className="relative">
             <input
               // biome-ignore lint/a11y/noAutofocus: the password field is the only control on this screen

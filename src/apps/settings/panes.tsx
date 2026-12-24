@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
 import {
-  ACCENTS,
-  type Appearance,
   type DockPosition,
   HOT_CORNER_ACTIONS,
   type HotCorner,
@@ -14,57 +12,6 @@ import {
 import { WALLPAPERS } from "../../os/wallpapers";
 import { Slider } from "../../ui/Slider";
 import { Group, Row } from "./Group";
-
-/** Miniature desktop used as the Light / Dark / Auto picker, like System Settings. */
-const MODE_PREVIEW: Record<Appearance, string> = {
-  light: "linear-gradient(135deg, #dbeafe, #93c5fd)",
-  dark: "linear-gradient(135deg, #1e1b4b, #0f172a)",
-  auto: "linear-gradient(135deg, #dbeafe 50%, #0f172a 50%)",
-};
-
-export function AppearancePane() {
-  const appearance = useSettings((s) => s.appearance);
-  const accent = useSettings((s) => s.accent);
-  const set = useSettings((s) => s.set);
-  return (
-    <Group>
-      <Row label="Appearance">
-        {(Object.keys(MODE_PREVIEW) as Appearance[]).map((mode) => (
-          <button
-            key={mode}
-            type="button"
-            className="flex flex-col items-center gap-1 text-xs capitalize"
-            onClick={() => set({ appearance: mode })}
-          >
-            <span
-              className={`relative h-11 w-[68px] overflow-hidden rounded-md shadow-[0_0_0_0.5px_rgb(0_0_0/0.2)] ${appearance === mode ? "ring-[3px] ring-accent" : ""}`}
-              style={{ background: MODE_PREVIEW[mode] }}
-            >
-              <span
-                className={`absolute top-2 left-2 h-6 w-10 rounded-sm shadow ${mode === "dark" ? "bg-zinc-700" : "bg-white"}`}
-              />
-            </span>
-            <span className={appearance === mode ? "font-semibold" : "text-muted"}>{mode}</span>
-          </button>
-        ))}
-      </Row>
-      <Row label="Accent color">
-        {ACCENTS.map((color) => (
-          <button
-            key={color}
-            type="button"
-            aria-label={`Accent ${color}`}
-            className="grid size-4 place-items-center rounded-full shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.2)]"
-            style={{ background: color }}
-            onClick={() => set({ accent: color })}
-          >
-            {accent === color && <span className="size-1.5 rounded-full bg-white" />}
-          </button>
-        ))}
-      </Row>
-    </Group>
-  );
-}
 
 export function WallpaperPane() {
   const wallpaper = useSettings((s) => s.wallpaper);

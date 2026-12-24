@@ -11,7 +11,7 @@ import { AppIcon } from "../../ui/AppIcon";
 type Tab = "discover" | "updates";
 const INSTALL_MS = 2200;
 
-/** Installing adds the app to /Applications, the Dock and Launchpad; deleting takes it back out. */
+/** Installing adds the app to /Applications, the Dock and the Apps view; deleting takes it back out. */
 function install(app: AppDef) {
   const { installed, set } = useSettings.getState();
   if (installed.includes(app.id)) return;
@@ -19,7 +19,7 @@ function install(app: AppDef) {
   const fs = useFs.getState();
   if (!Object.values(fs.nodes).some((n) => n.parentId === APPLICATIONS && n.content === app.id))
     fs.create(APPLICATIONS, `${app.name}.app`, "file", app.id);
-  notify("appstore", `${app.name} is installed`, "Open it from Launchpad or the Dock.");
+  notify("appstore", `${app.name} is installed`, "Open it from Apps or the Dock.");
 }
 
 function uninstall(app: AppDef) {
@@ -123,7 +123,7 @@ export default function AppStore({ win }: AppProps) {
   );
 
   return (
-    <div className="flex h-full bg-surface">
+    <div className="flex h-full">
       <nav className="titlebar sidebar m-2 flex w-[200px] shrink-0 flex-col rounded-[18px]">
         <div className="flex min-h-0 flex-1 flex-col gap-1 px-2 pt-[42px] pb-2">
           <label className="search-field mb-2">
@@ -160,7 +160,7 @@ export default function AppStore({ win }: AppProps) {
           ))}
         </div>
       </nav>
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main className="flex min-w-0 flex-1 flex-col bg-surface">
         <div className="titlebar toolbar">
           {app && (
             <button type="button" className="btn" onClick={() => setDetail(null)}>
@@ -219,7 +219,7 @@ export default function AppStore({ win }: AppProps) {
               </dl>
               <p className="mt-4 max-w-xl text-[13px] leading-relaxed">
                 {app.store?.description ??
-                  `${app.name} comes with your Mac. Open it from the Dock, Launchpad or the Applications folder.`}
+                  `${app.name} comes with your Mac. Open it from the Dock, Apps or the Applications folder.`}
               </p>
             </article>
           ) : query ? (
